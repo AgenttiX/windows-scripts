@@ -15,14 +15,24 @@ if (Test-Path("${ChocolateyProfile}")) {
 }
 
 $SSHAgentStarted = $false
-if (Get-Process | Where {$_.Name -eq "ssh-agent"}) {} else {
-    ssh-agent > "${Env:USERPROFILE}\.ssh-agent-info" | Out-Null
+if (Get-Process | Where-Object {$_.Name -eq "ssh-agent"}) {} else {
+    # OpenSSH 10.1 and later create the agent socket in ~/.ssh/agent/ by default.
+    # The OpenSSH of Git for Windows cannot bind a socket through a junction, such as a symlinked ~/.ssh.
+    # It fails with "Address already in use" and retries with new random names in an endless loop,
+    # so "-T" is used to create the socket in /tmp as in the earlier versions.
+    ssh-agent -s -T > "${Env:USERPROFILE}\.ssh-agent-info"
     $SSHAgentStarted = $true
 }
 if ($SSHAgentStarted -or (-not [Environment]::GetEnvironmentVariable("SSH_AUTH_SOCK", "User"))) {
-    $SSHAgentInfo = Get-Content -Path "${Env:USERPROFILE}\.ssh-agent-info"
-    $Env:SSH_AUTH_SOCK = $SSHAgentInfo.split("[`n=;]")[1]
-    $Env:SSH_AGENT_PID = $SSHAgentInfo.split("[`n=;]")[5]
+    $SSHAgentInfo = Get-Content -Path "${Env:USERPROFILE}\.ssh-agent-info" -Raw
+    if ($SSHAgentInfo -match "SSH_AUTH_SOCK=([^;]+);") {
+        $Env:SSH_AUTH_SOCK = $Matches[1]
+    }
+    if ($SSHAgentInfo -match "SSH_AGENT_PID=(\d+);") {
+        $Env:SSH_AGENT_PID = $Matches[1]
+    } else {
+        Write-Warning "Could not read the ssh-agent info from `"${Env:USERPROFILE}\.ssh-agent-info`". Stop the ssh-agent processes and open a new shell."
+    }
 }
 if ($SSHAgentStarted) {
     & "${Env:USERPROFILE}\Git\private-scripts\ssh\Setup-Agent.ps1" | Out-Null
