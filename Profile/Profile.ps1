@@ -4,14 +4,31 @@
 #     . "${env:ProgramFiles}\Git\cmd\start-ssh-agent.cmd"
 # }
 
-# Import the Chocolatey Profile that contains the necessary code to enable
-# tab-completions to function for `choco`.
-# Be aware that if you are missing these lines from your profile, tab completion
-# for `choco` will not function.
+# The Chocolatey Profile contains the code that enables tab-completion for `choco` and the `refreshenv` command.
 # See https://ch0.co/tab-completion for details.
+# Its default import takes several seconds on computers that scan or log script files, since it loads
+# two large signed scripts. Therefore the import is deferred until the first tab-completion of `choco`
+# or the first call of `refreshenv`.
 $ChocolateyProfile = "${env:ChocolateyInstall}\helpers\chocolateyProfile.psm1"
-if (Test-Path("${ChocolateyProfile}")) {
-    Import-Module "${ChocolateyProfile}"
+if (Test-Path -LiteralPath "${ChocolateyProfile}") {
+    # The module registers its own completer for `choco`, which replaces this one on import.
+    Register-ArgumentCompleter -Native -CommandName "choco" -ScriptBlock {
+        param($wordToComplete, $commandAst, $cursorColumn)
+        # The first parameter is required by the completer signature, but unused.
+        $null = $wordToComplete
+        Import-Module "${ChocolateyProfile}" -Global
+        # The command line is built as in the completer of the Chocolatey Profile.
+        $OwnCommandLine = [string] $commandAst
+        $OwnCommandLine = $OwnCommandLine.Substring(0, [Math]::Min($OwnCommandLine.Length, $cursorColumn))
+        $OwnCommandLine += " " * ($cursorColumn - $OwnCommandLine.Length)
+        # ChocolateyTabExpansion is not exported from the module, so it is called in the module scope.
+        & (Get-Module -Name "chocolateyProfile") { param($CommandLine) ChocolateyTabExpansion $CommandLine } $OwnCommandLine
+    }
+    # After the import, the alias of the module takes precedence over this function.
+    function refreshenv {
+        Import-Module "${ChocolateyProfile}" -Global
+        Update-SessionEnvironment
+    }
 }
 
 # The ssh-agent of Git for Windows uses MSYS sockets, which Microsoft OpenSSH in System32 cannot use.
@@ -21,12 +38,15 @@ if (Test-Path("${ChocolateyProfile}")) {
 $GitSSHDir = "${env:ProgramFiles}\Git\usr\bin"
 if (Test-Path -LiteralPath "${GitSSHDir}\ssh-agent.exe") {
     foreach ($SSHTool in @("ssh", "ssh-add", "ssh-agent")) {
-        Set-Alias -Name $SSHTool -Value "${GitSSHDir}\${SSHTool}.exe" -Scope Global
+        # Setting the aliases through the provider avoids loading Microsoft.PowerShell.Utility for Set-Alias.
+        # The profile is run in the global scope, so the aliases are global as with "Set-Alias -Scope Global".
+        $null = $ExecutionContext.SessionState.InvokeProvider.Item.Set("alias:\${SSHTool}", "${GitSSHDir}\${SSHTool}.exe")
     }
 }
 
 $SSHAgentStarted = $false
-if (Get-Process | Where-Object {$_.Name -eq "ssh-agent"}) {} else {
+# Querying only the ssh-agent processes is faster than listing all processes and filtering them.
+if (-not (Get-Process -Name "ssh-agent" -ErrorAction SilentlyContinue)) {
     # OpenSSH 10.1 and later create the agent socket in ~/.ssh/agent/ by default.
     # The OpenSSH of Git for Windows cannot bind a socket through a junction, such as a symlinked ~/.ssh.
     # It fails with "Address already in use" and retries with new random names in an endless loop,
@@ -60,5 +80,5 @@ if ($env:ComputerName -eq "agx-z2e-win") {
     }
 }
 
-# Aliases
-Set-Alias htop pstop
+# Aliases (set through the provider as above)
+$null = $ExecutionContext.SessionState.InvokeProvider.Item.Set('alias:\htop', 'pstop')
