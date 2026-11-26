@@ -59,3 +59,6 @@ if ($env:ComputerName -eq "agx-z2e-win") {
         }
     }
 }
+
+# Aliases
+Set-Alias htop pstop
