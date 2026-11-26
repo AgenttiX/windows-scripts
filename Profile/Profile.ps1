@@ -4,13 +4,17 @@
 #     . "${env:ProgramFiles}\Git\cmd\start-ssh-agent.cmd"
 # }
 
+# The cmdlets of Microsoft.PowerShell.Management (Test-Path, Get-Process, Get-Content etc.) and
+# Microsoft.PowerShell.Utility (Set-Alias etc.) are avoided in this file, since loading the modules
+# delays the first prompt. .NET methods and the alias provider are used instead.
+
 # The Chocolatey Profile contains the code that enables tab-completion for `choco` and the `refreshenv` command.
 # See https://ch0.co/tab-completion for details.
 # Its default import takes several seconds on computers that scan or log script files, since it loads
 # two large signed scripts. Therefore the import is deferred until the first tab-completion of `choco`
 # or the first call of `refreshenv`.
 $ChocolateyProfile = "${env:ChocolateyInstall}\helpers\chocolateyProfile.psm1"
-if (Test-Path -LiteralPath "${ChocolateyProfile}") {
+if ([IO.File]::Exists($ChocolateyProfile)) {
     # The module registers its own completer for `choco`, which replaces this one on import.
     Register-ArgumentCompleter -Native -CommandName "choco" -ScriptBlock {
         param($wordToComplete, $commandAst, $cursorColumn)
@@ -36,7 +40,7 @@ if (Test-Path -LiteralPath "${ChocolateyProfile}") {
 # Windows service and fail with error 1058, and "ssh-add" would not find the agent.
 # Therefore the tools are explicitly aliased to the ones of Git for Windows, when available.
 $GitSSHDir = "${env:ProgramFiles}\Git\usr\bin"
-if (Test-Path -LiteralPath "${GitSSHDir}\ssh-agent.exe") {
+if ([IO.File]::Exists("${GitSSHDir}\ssh-agent.exe")) {
     foreach ($SSHTool in @("ssh", "ssh-add", "ssh-agent")) {
         # Setting the aliases through the provider avoids loading Microsoft.PowerShell.Utility for Set-Alias.
         # The profile is run in the global scope, so the aliases are global as with "Set-Alias -Scope Global".
@@ -45,8 +49,12 @@ if (Test-Path -LiteralPath "${GitSSHDir}\ssh-agent.exe") {
 }
 
 $SSHAgentStarted = $false
-# Querying only the ssh-agent processes is faster than listing all processes and filtering them.
-if (-not (Get-Process -Name "ssh-agent" -ErrorAction SilentlyContinue)) {
+$SSHAgentProcesses = [Diagnostics.Process]::GetProcessesByName("ssh-agent")
+$SSHAgentRunning = $SSHAgentProcesses.Count -gt 0
+foreach ($SSHAgentProcess in $SSHAgentProcesses) {
+    $SSHAgentProcess.Dispose()
+}
+if (-not $SSHAgentRunning) {
     # OpenSSH 10.1 and later create the agent socket in ~/.ssh/agent/ by default.
     # The OpenSSH of Git for Windows cannot bind a socket through a junction, such as a symlinked ~/.ssh.
     # It fails with "Address already in use" and retries with new random names in an endless loop,
@@ -55,7 +63,7 @@ if (-not (Get-Process -Name "ssh-agent" -ErrorAction SilentlyContinue)) {
     $SSHAgentStarted = $true
 }
 if ($SSHAgentStarted -or (-not [Environment]::GetEnvironmentVariable("SSH_AUTH_SOCK", "User"))) {
-    $SSHAgentInfo = Get-Content -Path "${Env:USERPROFILE}\.ssh-agent-info" -Raw
+    $SSHAgentInfo = [IO.File]::ReadAllText("${Env:USERPROFILE}\.ssh-agent-info")
     if ($SSHAgentInfo -match "SSH_AUTH_SOCK=([^;]+);") {
         $Env:SSH_AUTH_SOCK = $Matches[1]
     }
