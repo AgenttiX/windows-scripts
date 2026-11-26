@@ -1,4 +1,4 @@
-Set-StrictMode -Latest
+Set-StrictMode -Version 3.0
 $ErrorActionPreference = "Stop"
 
 . "$(Join-Path $((Get-Item "${PSScriptRoot}").Parent.FullName) "Utils.ps1")"
