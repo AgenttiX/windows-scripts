@@ -14,6 +14,17 @@ if (Test-Path("${ChocolateyProfile}")) {
     Import-Module "${ChocolateyProfile}"
 }
 
+# The ssh-agent of Git for Windows uses MSYS sockets, which Microsoft OpenSSH in System32 cannot use.
+# If System32\OpenSSH is before Git in PATH, "ssh-agent" would try to start the (usually disabled)
+# Windows service and fail with error 1058, and "ssh-add" would not find the agent.
+# Therefore the tools are explicitly aliased to the ones of Git for Windows, when available.
+$GitSSHDir = "${env:ProgramFiles}\Git\usr\bin"
+if (Test-Path -LiteralPath "${GitSSHDir}\ssh-agent.exe") {
+    foreach ($SSHTool in @("ssh", "ssh-add", "ssh-agent")) {
+        Set-Alias -Name $SSHTool -Value "${GitSSHDir}\${SSHTool}.exe" -Scope Global
+    }
+}
+
 $SSHAgentStarted = $false
 if (Get-Process | Where-Object {$_.Name -eq "ssh-agent"}) {} else {
     # OpenSSH 10.1 and later create the agent socket in ~/.ssh/agent/ by default.
