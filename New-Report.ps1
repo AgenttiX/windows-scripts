@@ -77,6 +77,51 @@ Get-ComputerInfo > "${Reports}\computer_info.txt"
 Show-Output "Creating report of the display configuration."
 Get-DisplayTopology | Format-List > "${Reports}\displays.txt"
 
+Show-Output "Creating report of Windows fast startup."
+$PowerKey = "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power"
+$PowerProperties = Get-ItemProperty -Path $PowerKey
+[PSCustomObject]@{
+    # Fast startup requires hibernation to be enabled too.
+    # The values may be missing, which is an error in strict mode if accessed directly.
+    FastStartupEnabled = (@($PowerProperties.PSObject.Properties.Match("HiberbootEnabled") | ForEach-Object { $_.Value }) -contains 1)
+    HibernationEnabled = (@($PowerProperties.PSObject.Properties.Match("HibernateEnabled") | ForEach-Object { $_.Value }) -contains 1)
+} | Format-List > "${Reports}\fast_startup.txt"
+
+Show-Output "Creating report of the GPUs."
+Get-CimInstance Win32_VideoController | Select-Object -Property "*" > "${Reports}\gpu_wmi.txt"
+
+Show-Output "Creating report of the power input."
+$PowerInputReport = "${Reports}\power_input.txt"
+"Power mode overlay (on ThinkPads this also selects the firmware thermal and power limits):" > $PowerInputReport
+try {
+    Get-PowerModeOverlay | Format-List >> $PowerInputReport
+} catch {
+    "Could not be read: $_" >> $PowerInputReport
+}
+"Battery and AC adapter state (Windows does not expose the USB-C PD contract, i.e. the negotiated watts or the source port):" >> $PowerInputReport
+Get-CimInstance -Namespace "root\wmi" -ClassName "BatteryStatus" -ErrorAction SilentlyContinue | `
+    Select-Object "PowerOnline", "Charging", "Discharging", "ChargeRate", "DischargeRate", "RemainingCapacity", "Voltage" | `
+    Format-List >> $PowerInputReport
+Get-CimInstance Win32_Battery | Select-Object -Property "*" | Format-List >> $PowerInputReport
+"USB Type-C connector manager and USB4/Thunderbolt routers:" >> $PowerInputReport
+Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | `
+    Where-Object { $_.Class -eq "UCM" -or $_.InstanceId -like "USB4*" -or $_.FriendlyName -match "USB4|Thunderbolt|Power coordination" } | `
+    Select-Object "Status", "Class", "FriendlyName", "InstanceId" | Format-Table -AutoSize -Wrap | Out-String -Width 250 >> $PowerInputReport
+"Lenovo BIOS settings related to power, thermals and USB-C (requires administrator rights):" >> $PowerInputReport
+try {
+    Get-CimInstance -Namespace "root\wmi" -ClassName "Lenovo_BiosSetting" -ErrorAction Stop | `
+        Where-Object { $_.CurrentSetting -match "Thermal|Power|Thunderbolt|USB|Charge|Adapter|Boost|Graphic|Performance|Cooling" } | `
+        Select-Object -ExpandProperty "CurrentSetting" >> $PowerInputReport
+} catch {
+    "Not available: $_" >> $PowerInputReport
+}
+
+Show-Output "Creating report of USB and Thunderbolt devices."
+Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | `
+    Where-Object { $_.InstanceId -like "USB*" -or $_.InstanceId -like "THUNDERBOLT*" -or $_.FriendlyName -match "Thunderbolt|USB4" } | `
+    Select-Object "Status", "Class", "FriendlyName", "Manufacturer", "InstanceId" | `
+    Format-Table -AutoSize -Wrap | Out-String -Width 250 > "${Reports}\usb_thunderbolt_devices.txt"
+
 Show-Output "Creating report of SSD/HDD SMART data."
 Get-Disk | Get-StorageReliabilityCounter | Select-Object -Property "*" > "${Reports}\smart.txt"
 
@@ -124,6 +169,19 @@ if (Test-CommandExists "dxdiag") {
 if (Test-CommandExists "dsregcmd") {
     Show-Output "Creating report of Microsoft Entra ID device registration."
     dsregcmd /status > "${Reports}\dsregcmd.txt"
+}
+
+$NvidiaSmi = Get-Command "nvidia-smi" -ErrorAction SilentlyContinue
+if (-not $NvidiaSmi -and (Test-Path "${env:SystemRoot}\System32\nvidia-smi.exe")) {
+    $NvidiaSmi = "${env:SystemRoot}\System32\nvidia-smi.exe"
+}
+if ($NvidiaSmi) {
+    Show-Output "Creating report of the NVIDIA GPU."
+    & $NvidiaSmi -q > "${Reports}\nvidia_smi.txt"
+    # Power limit, throttle reasons and clocks in a compact form.
+    & $NvidiaSmi --query-gpu=name,driver_version,vbios_version,pci.bus_id,pcie.link.gen.current,pcie.link.gen.max,pcie.link.width.current,pcie.link.width.max,memory.total,pstate,temperature.gpu,power.draw.instant,power.limit,power.default_limit,power.min_limit,power.max_limit,clocks.gr,clocks.max.gr,clocks.mem,clocks_throttle_reasons.active,clocks_throttle_reasons.sw_power_cap,clocks_throttle_reasons.hw_power_brake_slowdown,clocks_throttle_reasons.hw_thermal_slowdown,clocks_throttle_reasons.sw_thermal_slowdown --format=csv > "${Reports}\nvidia_smi_summary.csv"
+} else {
+    Show-Output "The command `"nvidia-smi`" was not found."
 }
 
 if (Test-CommandExists "gpresult") {
