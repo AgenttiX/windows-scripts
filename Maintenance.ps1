@@ -362,9 +362,11 @@ if ($Reboot) {
 # Actual operations start here
 # ---
 
-Show-Output -ForegroundColor Cyan "Performing initial steps that have to be performed before Windows Update."
-Show-Output -ForegroundColor Red "Do not write in the console or press enter unless requested."
-Show-Output -ForegroundColor Cyan "After a moment you may be asked about Windows Updates, and writing in the console now may cause in the selection of updates you don't want."
+if (-not $IsDomainJoined) {
+    Show-Output -ForegroundColor Cyan "Performing initial steps that have to be performed before Windows Update."
+    Show-Output -ForegroundColor Red "Do not write in the console or press enter unless requested."
+    Show-Output -ForegroundColor Cyan "After a moment you may be asked about Windows Updates, and writing in the console now may cause in the selection of updates you don't want."
+}
 
 # Resynchronize time with domain controllers or other NTP server.
 # This may be needed for gpupdate if the internal clock is out of sync with the domain.
@@ -379,22 +381,25 @@ if (Test-CommandExists "gpupdate") {
     Show-Output -ForegroundColor Cyan "Group policy updates are not supported on this system."
 }
 
-# Todo: Disable Windows Update here once Intune is properly configured.
-if (Test-CommandExists "Install-Module") {
-    Show-Output -ForegroundColor Cyan "Installing PowerShell bindings for Windows Update. You may now be asked whether to install the NuGet package provider. Please select yes."
-    Install-Module PSWindowsUpdate -Force
+if ($IsDomainJoined) {
+    Show-Output -ForegroundColor Cyan "This computer is joined in a domain. Windows Updates are therefore not installed with this script, as they may be managed by your organization. Install Windows Updates when the computer prompts you to do so, but not while this script is running."
 } else {
-    Show-Output -ForegroundColor Red "Windows Update PowerShell module could not be installed. Check Windows updates manually."
-}
-Import-Module PSWindowsUpdate
-if (Test-CommandExists "Install-WindowsUpdate") {
-    Show-Output -ForegroundColor Cyan "You may now be asked whether to install some Windows Updates."
-    Show-Output -ForegroundColor Cyan "It's recommended to answer yes EXCEPT for the following:"
-    Show-Output -ForegroundColor Cyan "- Microsoft Silverlight"
-    Show-Output -ForegroundColor Cyan "- Preview versions"
-    Install-WindowsUpdate -MicrosoftUpdate -IgnoreReboot
-} else {
-    Show-Output -ForegroundColor Red "Windows Update bindings were not found. You have to check for Windows updates manually."
+    if (Test-CommandExists "Install-Module") {
+        Show-Output -ForegroundColor Cyan "Installing PowerShell bindings for Windows Update. You may now be asked whether to install the NuGet package provider. Please select yes."
+        Install-Module PSWindowsUpdate -Force
+    } else {
+        Show-Output -ForegroundColor Red "Windows Update PowerShell module could not be installed. Check Windows updates manually."
+    }
+    Import-Module PSWindowsUpdate
+    if (Test-CommandExists "Install-WindowsUpdate") {
+        Show-Output -ForegroundColor Cyan "You may now be asked whether to install some Windows Updates."
+        Show-Output -ForegroundColor Cyan "It's recommended to answer yes EXCEPT for the following:"
+        Show-Output -ForegroundColor Cyan "- Microsoft Silverlight"
+        Show-Output -ForegroundColor Cyan "- Preview versions"
+        Install-WindowsUpdate -MicrosoftUpdate -IgnoreReboot
+    } else {
+        Show-Output -ForegroundColor Red "Windows Update bindings were not found. You have to check for Windows updates manually."
+    }
 }
 
 # Uninstall SNMP agent
