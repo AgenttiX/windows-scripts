@@ -28,11 +28,13 @@
     It may contain only letters, digits and the characters ".", "_", "@" and "-",
     and it may be at most 64 characters long.
 .PARAMETER KeyAlgorithm
-    Algorithm of the key: ECDSA_P384 (the default), ECDSA_P256 or RSA.
-    The supported algorithms depend on the TPM. P-521 is not supported by most TPMs.
+    Algorithm of the key: ECDSA_P384 (the default), ECDSA_P256, ECDSA_P521 or RSA.
+    The supported algorithms depend on the TPM. P-521 is not supported by many TPMs, and RSA keys
+    longer than 2048 bits are not supported by the Windows provider.
+    Get-TPMAlgorithm.ps1 shows which ones the TPM and the provider support.
 .PARAMETER KeyLength
     Length of the key in bits when the algorithm is RSA. The default is 2048.
-    TPMs typically support only 2048 bits, which GitHub does not accept.
+    The Windows provider supports only 1024 and 2048 bits, and 2048 bits is not accepted by GitHub.
 .PARAMETER Comment
     Comment of the OpenSSH public key
 .PARAMETER PublicKeyPath
@@ -50,7 +52,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[A-Za-z0-9._@-]{1,64}$')][string]$KeyName = "${env:USERNAME}@$(${env:COMPUTERNAME}.ToLower())_tpm",
-    [ValidateSet("ECDSA_P256", "ECDSA_P384", "RSA")][string]$KeyAlgorithm = "ECDSA_P384",
+    [ValidateSet("ECDSA_P256", "ECDSA_P384", "ECDSA_P521", "RSA")][string]$KeyAlgorithm = "ECDSA_P384",
     [ValidateSet(2048, 3072, 4096)][int]$KeyLength = 2048,
     [ValidatePattern('^\S+$')][string]$Comment = "${env:USERNAME}@$(${env:COMPUTERNAME}.ToLower())_tpm",
     [string]$PublicKeyPath,
@@ -160,6 +162,7 @@ if ([System.Security.Cryptography.CngKey]::Exists($KeyName, $Provider)) {
 $Algorithms = @{
     ECDSA_P256 = @{ Cng = [System.Security.Cryptography.CngAlgorithm]::ECDsaP256; Hash = "SHA256"; Description = "ECDSA P-256" }
     ECDSA_P384 = @{ Cng = [System.Security.Cryptography.CngAlgorithm]::ECDsaP384; Hash = "SHA384"; Description = "ECDSA P-384" }
+    ECDSA_P521 = @{ Cng = [System.Security.Cryptography.CngAlgorithm]::ECDsaP521; Hash = "SHA512"; Description = "ECDSA P-521" }
     RSA = @{ Cng = [System.Security.Cryptography.CngAlgorithm]::Rsa; Hash = "SHA256"; Description = "RSA ${KeyLength}" }
 }
 $Algorithm = $Algorithms[$KeyAlgorithm]
@@ -177,7 +180,7 @@ try {
     $Key.Dispose()
 } catch {
     Show-Output "Creating the key failed: $($_.Exception.Message)" -ForegroundColor Red
-    Show-Output "The TPM may not support this algorithm. Try another -KeyAlgorithm."
+    Show-Output "The TPM or the Windows provider may not support this algorithm. Get-TPMAlgorithm.ps1 shows the supported ones. Try another -KeyAlgorithm."
     exit 1
 }
 

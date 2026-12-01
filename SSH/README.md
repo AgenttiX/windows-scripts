@@ -122,7 +122,7 @@ but `tpmvscmgr` is still included in Windows 11.
    ```
    By default, the key is an RSA key of 2048 bits.
    `-KeyAlgorithm` can select `ECDSA_P256`, `ECDSA_P384` or `ECDSA_P521`, and `-KeyLength` 3072 or 4096 bits for RSA,
-   but at least TPM virtual smart cards of some TPMs (tested with an AMD fTPM) support only RSA 2048.
+   but at least the TPM virtual smart card of some TPMs (tested with an STMicroelectronics TPM) supports only RSA 2048.
    Other algorithms fail with `SCARD_E_UNSUPPORTED_FEATURE` ("This smart card does not support the requested feature"),
    or with `NTE_PROV_TYPE_NOT_DEF` ("Provider type not defined").
    GitHub no longer accepts RSA keys shorter than 3072 bits,
@@ -184,7 +184,7 @@ If the agent is not running, SSH connections using it fail without prompts.
 ### Key stored directly in the TPM
 The TPM virtual smart card of at least some TPMs supports only RSA keys of 2048 bits,
 which GitHub no longer accepts.
-The TPM itself supports ECDSA (tested: P-256 and P-384, but not P-521 with an AMD fTPM),
+The TPM itself supports ECDSA (tested with an STMicroelectronics TPM: P-256 and P-384, but not P-521),
 so `New-TPMSSHKey.ps1` creates the key directly in the TPM, with the Microsoft Platform Crypto Provider,
 instead of on a virtual smart card.
 The agent scripts and the SSH configuration are the same as for the virtual smart card.
@@ -193,7 +193,15 @@ The agent scripts and the SSH configuration are the same as for the virtual smar
 .\New-TPMSSHKey.ps1
 .\Start-SmartCardSSHAgent.ps1
 ```
-The key is of the type ECDSA P-384 by default. `-KeyAlgorithm` selects `ECDSA_P256` or `RSA`.
+The key is of the type ECDSA P-384 by default. `-KeyAlgorithm` selects `ECDSA_P256`, `ECDSA_P521` or `RSA`.
+Which types work depends on the TPM and on the Windows provider, which supports less than the TPM:
+for example, the TPM tested accepts RSA 3072 but the provider does not, and neither supports P-521.
+List the supported algorithms and key types of your TPM with:
+```
+.\Get-TPMAlgorithm.ps1
+```
+It queries the TPM with read-only commands, and tests the key types by creating temporary keys that are not saved.
+It works as a normal user. The key types of the TPM virtual smart card are a separate matter, since the card supports less.
 The public key is saved to `~/.ssh/id_ecdsa_tpm_<computer name>.pub`.
 
 There is **no PIN**, so the key can be used without prompts also right after logging in.
