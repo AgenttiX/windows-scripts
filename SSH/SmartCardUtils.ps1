@@ -233,23 +233,88 @@ function ConvertTo-MsysPath {
     return (& "${GitUsrBin}\cygpath.exe" -u "${Path}")
 }
 
-function ConvertTo-OpenSSHPublicKey {
+function Get-CertificateKeyType {
     <#
     .SYNOPSIS
-        Convert the RSA public key of a certificate to the OpenSSH public key format
-    .LINK
-        https://datatracker.ietf.org/doc/html/rfc4253#section-6.6
+        Get the type of the public key of a certificate: "RSA", "ECDSA", or "Other"
     #>
     [OutputType([string])]
     param(
         [Parameter(Mandatory=$true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate
     )
-    $RSA = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($Certificate)
-    if ($null -eq $RSA) {
-        throw "The certificate does not have an RSA public key."
+    switch ($Certificate.PublicKey.Oid.Value) {
+        "1.2.840.113549.1.1.1" { return "RSA" }
+        "1.2.840.10045.2.1" { return "ECDSA" }
+        default { return "Other" }
     }
-    $Parameters = $RSA.ExportParameters($false)
+}
 
+function Get-CertificateKeyDescription {
+    <#
+    .SYNOPSIS
+        Get a short description of the public key of a certificate, e.g. "RSA 2048" or "ECDSA P-256"
+    #>
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory=$true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate
+    )
+    switch (Get-CertificateKeyType -Certificate $Certificate) {
+        "RSA" {
+            $RSA = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($Certificate)
+            return "RSA $($RSA.KeySize)"
+        }
+        "ECDSA" {
+            $ECDsa = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPublicKey($Certificate)
+            return "ECDSA P-$($ECDsa.KeySize)"
+        }
+        default { return "unsupported key type $($Certificate.PublicKey.Oid.FriendlyName)" }
+    }
+}
+
+function Get-CertificateCngKey {
+    <#
+    .SYNOPSIS
+        Open the private key of a certificate as a CNG key
+    .DESCRIPTION
+        Returns $null if the key is not a CNG key of a supported type.
+        Throws if the key cannot be opened, e.g. because the card no longer exists.
+    #>
+    [OutputType([System.Security.Cryptography.CngKey])]
+    param(
+        [Parameter(Mandatory=$true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate
+    )
+    switch (Get-CertificateKeyType -Certificate $Certificate) {
+        "RSA" {
+            $Algorithm = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificate)
+            if ($Algorithm -is [System.Security.Cryptography.RSACng]) {
+                return $Algorithm.Key
+            }
+        }
+        "ECDSA" {
+            $Algorithm = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPrivateKey($Certificate)
+            if ($Algorithm -is [System.Security.Cryptography.ECDsaCng]) {
+                return $Algorithm.Key
+            }
+        }
+    }
+    return $null
+}
+
+function ConvertTo-OpenSSHPublicKey {
+    <#
+    .SYNOPSIS
+        Convert the public key of a certificate to the OpenSSH public key format
+    .DESCRIPTION
+        RSA keys and ECDSA keys of the curves P-256, P-384 and P-521 are supported.
+    .LINK
+        https://datatracker.ietf.org/doc/html/rfc4253#section-6.6
+    .LINK
+        https://datatracker.ietf.org/doc/html/rfc5656#section-3.1
+    #>
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory=$true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate
+    )
     $Stream = New-Object System.IO.MemoryStream
     $WriteBlock = {
         param([byte[]]$Data)
@@ -257,6 +322,10 @@ function ConvertTo-OpenSSHPublicKey {
         [Array]::Reverse($LengthBytes)
         $Stream.Write($LengthBytes, 0, 4)
         $Stream.Write($Data, 0, $Data.Length)
+    }
+    $WriteString = {
+        param([string]$Text)
+        & $WriteBlock ([System.Text.Encoding]::ASCII.GetBytes($Text))
     }
     $WriteMpint = {
         param([byte[]]$Data)
@@ -266,10 +335,31 @@ function ConvertTo-OpenSSHPublicKey {
         }
         & $WriteBlock $Data
     }
-    & $WriteBlock ([System.Text.Encoding]::ASCII.GetBytes("ssh-rsa"))
-    & $WriteMpint $Parameters.Exponent
-    & $WriteMpint $Parameters.Modulus
-    return "ssh-rsa " + [Convert]::ToBase64String($Stream.ToArray())
+
+    $KeyType = Get-CertificateKeyType -Certificate $Certificate
+    if ($KeyType -eq "RSA") {
+        $RSA = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($Certificate)
+        $Parameters = $RSA.ExportParameters($false)
+        $Algorithm = "ssh-rsa"
+        & $WriteString $Algorithm
+        & $WriteMpint $Parameters.Exponent
+        & $WriteMpint $Parameters.Modulus
+    } elseif ($KeyType -eq "ECDSA") {
+        $ECDsa = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPublicKey($Certificate)
+        if (@(256, 384, 521) -notcontains $ECDsa.KeySize) {
+            throw "The elliptic curve of the certificate is not supported. Only P-256, P-384 and P-521 are."
+        }
+        $Parameters = $ECDsa.ExportParameters($false)
+        $Curve = "nistp$($ECDsa.KeySize)"
+        $Algorithm = "ecdsa-sha2-${Curve}"
+        & $WriteString $Algorithm
+        & $WriteString $Curve
+        # The uncompressed point: 0x04 followed by the fixed-length X and Y coordinates.
+        & $WriteBlock ([byte[]](, 4 + $Parameters.Q.X + $Parameters.Q.Y))
+    } else {
+        throw "The certificate has a public key of an unsupported type: $($Certificate.PublicKey.Oid.FriendlyName)."
+    }
+    return "${Algorithm} " + [Convert]::ToBase64String($Stream.ToArray())
 }
 
 function Test-SmartCardSSHRequirement {

@@ -3,7 +3,7 @@
     List the SSH keys on the TPM virtual smart card
 .DESCRIPTION
     Lists the certificates of the current user whose keys are stored with the smart card key storage provider,
-    with the thumbprint, key length, SSH fingerprint and key container of each.
+    with the thumbprint, key type and length, SSH fingerprint and key container of each.
     The thumbprint is the value that Remove-SmartCardSSHKey.ps1 and New-SmartCardSSHKey.ps1 accept with -Thumbprint.
     The SSH fingerprint is the one that GitHub and GitLab show for the key.
 
@@ -60,11 +60,8 @@ foreach ($Entry in $Certs) {
     Show-Output "  Created:     $($Entry.NotBefore.ToString('yyyy-MM-dd HH:mm'))"
     Show-Output "  Container:   $($Entry.Container)"
     try {
-        $RSA = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($Entry.Certificate)
-        if ($null -eq $RSA) {
-            Show-Output "  Key:         not an RSA key"
-        } else {
-            Show-Output "  Key length:  $($RSA.KeySize) bits"
+        Show-Output "  Key:         $(Get-CertificateKeyDescription -Certificate $Entry.Certificate)"
+        if ((Get-CertificateKeyType -Certificate $Entry.Certificate) -ne "Other") {
             Show-Output "  Fingerprint: $(Get-SSHFingerprint -PublicKey (ConvertTo-OpenSSHPublicKey -Certificate $Entry.Certificate))"
         }
     } catch {

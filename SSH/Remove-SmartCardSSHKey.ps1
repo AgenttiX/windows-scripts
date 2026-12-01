@@ -77,15 +77,15 @@ if (-not $PSCmdlet.ShouldProcess("$($Entry.Subject) (${Thumbprint})", "Delete th
 # The key is deleted before the certificate, since the certificate is needed for finding the key.
 $Key = $null
 try {
-    $Key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Cert)
+    $Key = Get-CertificateCngKey -Certificate $Cert
 } catch {
     # The card may no longer exist.
     Show-Output "The private key could not be opened: $($_.Exception.Message)" -ForegroundColor Yellow
 }
-if ($null -ne $Key -and $Key -is [System.Security.Cryptography.RSACng] -and $Key.Key.Provider.Provider -eq $SmartCardKSP) {
+if ($null -ne $Key -and $Key.Provider.Provider -eq $SmartCardKSP) {
     Show-Output "Deleting the key from the smart card. Enter the PIN of the card if asked." -ForegroundColor Cyan
     try {
-        $Key.Key.Delete()
+        $Key.Delete()
     } catch {
         Show-Output "Deleting the key failed: $($_.Exception.Message)" -ForegroundColor Red
         Show-Output "The certificate was not removed."

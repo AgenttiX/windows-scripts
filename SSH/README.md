@@ -65,7 +65,7 @@ For further information, please see the
 
 ### How it works
 - `tpmvscmgr` creates a virtual smart card, whose keys are protected by the TPM.
-- The key and a self-signed certificate for it are created with the smart card key storage provider of Windows.
+- The ECDSA or RSA key and a self-signed certificate for it are created with the smart card key storage provider of Windows.
   The certificate is stored in the personal certificate store of the current user.
 - The Pageant of [PuTTY-CAC](https://github.com/NoMoreFood/putty-cac) loads the key using the certificate.
   It is started with PIN caching enabled and signing confirmation prompts disabled.
@@ -120,7 +120,14 @@ but `tpmvscmgr` is still included in Windows 11.
    ```
    .\New-SmartCardSSHKey.ps1 -Thumbprint "<certificate thumbprint>"
    ```
-   The public key is saved to `~/.ssh/id_rsa_tpm_vsc_<computer name>.pub`,
+   By default, the key is an RSA key of 2048 bits.
+   `-KeyAlgorithm` can select `ECDSA_P256`, `ECDSA_P384` or `ECDSA_P521`, and `-KeyLength` 3072 or 4096 bits for RSA,
+   but at least TPM virtual smart cards of some TPMs (tested with an AMD fTPM) support only RSA 2048.
+   Other algorithms fail with `SCARD_E_UNSUPPORTED_FEATURE` ("This smart card does not support the requested feature"),
+   or with `NTE_PROV_TYPE_NOT_DEF` ("Provider type not defined").
+   GitHub no longer accepts RSA keys shorter than 3072 bits,
+   so for GitHub use a key stored directly in the TPM (see below), or a hardware token.
+   The public key is saved to `~/.ssh/id_rsa_tpm_vsc_<computer name>.pub` (`id_ecdsa_...` for ECDSA keys),
    and the settings to `%LOCALAPPDATA%\SmartCardSSH\config.json`.
 3. Add the public key to your Git server, e.g. in the
    [SSH key settings of GitHub](https://github.com/settings/keys).
@@ -214,7 +221,7 @@ so none of these issues apply to it.
    ```
    Without arguments this removes the key created by `New-SmartCardSSHKey.ps1`.
    Other keys, including leftover certificates of destroyed cards, can be removed with `-Thumbprint`.
-   This also makes it possible to create a new key with the same name, e.g. one with a different `-KeyLength`.
+   This also makes it possible to create a new key with the same name, e.g. one with another `-KeyAlgorithm`.
 4. Find the instance ID of the virtual smart card, which is of the format `ROOT\SMARTCARDREADER\000n`:
    ```
    .\Get-TPMVirtualSmartCard.ps1
