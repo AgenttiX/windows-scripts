@@ -1,13 +1,17 @@
 ﻿<#
 .SYNOPSIS
-    Start the SSH agent for the key on the TPM virtual smart card
+    Start the SSH agent for the key on the TPM virtual smart card or in the TPM
 .DESCRIPTION
-    Starts the Pageant of PuTTY-CAC with the certificate of the key on the TPM virtual smart card,
+    Starts the Pageant of PuTTY-CAC with the certificate of the key on the TPM virtual smart card
+    (New-SmartCardSSHKey.ps1) or directly in the TPM (New-TPMSSHKey.ps1),
     and ssh-pageant of Git for Windows with a fixed socket path,
     so that the OpenSSH of Git for Windows can use Pageant through IdentityAgent in the SSH configuration.
     This works also for programs that do not have SSH_AUTH_SOCK set, such as IDEs.
 
-    Pageant is started with PIN caching enabled and signing confirmation prompts disabled.
+    For keys on a TPM virtual smart card, Pageant is started with PIN caching enabled.
+    For keys directly in the TPM, which have no PIN, PIN caching is disabled, since Pageant would otherwise
+    show a PIN prompt, which is not needed.
+    Signing confirmation prompts are disabled in both cases.
     PuTTY-CAC saves these settings to the registry, so they also apply when Pageant is started otherwise.
     The script makes a test signature, so that the PIN is asked immediately,
     and not later when a background process such as an IDE uses the key.
@@ -72,6 +76,16 @@ if (-not (Test-SmartCardSSHRequirement)) {
 $Config = Get-SmartCardSSHConfig
 $PublicKey = ((Get-Content -Path $Config.PublicKeyPath -Raw).Trim() -split " ")[0..1] -join " "
 
+# Keys directly in the TPM have no PIN, so Pageant must not ask for one.
+$UsesPin = $true
+$KeyCert = Get-Item -Path "Cert:\CurrentUser\My\$($Config.Thumbprint)" -ErrorAction SilentlyContinue
+if ($null -ne $KeyCert) {
+    $KeyInfo = Get-CertificateKeyProvider -Certificate $KeyCert
+    if ($null -ne $KeyInfo -and $KeyInfo.Provider -eq $TPMKSP) {
+        $UsesPin = $false
+    }
+}
+
 $OldAuthSock = $env:SSH_AUTH_SOCK
 $env:SSH_AUTH_SOCK = ConvertTo-MsysPath $SmartCardSSHSocket
 try {
@@ -87,7 +101,17 @@ try {
 
     if (-not (Get-Process -Name "pageant" -ErrorAction SilentlyContinue)) {
         Show-Output "Starting Pageant."
-        Start-Process -FilePath "${Pageant}" -ArgumentList @("-forcepincache", "-certauthpromptingoff", "CAPI:$($Config.Thumbprint)")
+        $PageantArguments = @("-certauthpromptingoff", "CAPI:$($Config.Thumbprint)")
+        if ($UsesPin) {
+            $PageantArguments = @("-forcepincache") + $PageantArguments
+        } else {
+            # PuTTY-CAC remembers the setting in the registry, so it must be turned off explicitly.
+            $PuTTYSettings = "HKCU:\Software\SimonTatham\PuTTY"
+            if ((Test-Path "${PuTTYSettings}") -and (Get-ItemProperty -Path "${PuTTYSettings}").PSObject.Properties["ForcePinCaching"]) {
+                Set-ItemProperty -Path "${PuTTYSettings}" -Name "ForcePinCaching" -Value 0 -Type DWord
+            }
+        }
+        Start-Process -FilePath "${Pageant}" -ArgumentList $PageantArguments
     }
 
     & "${GitUsrBin}\ssh-add.exe" -l *> $null
@@ -122,7 +146,7 @@ try {
         exit 1
     }
 
-    Show-Output "Testing the key. Enter the PIN of the TPM virtual smart card if asked." -ForegroundColor Cyan
+    Show-Output "Testing the key. Enter the PIN of the TPM virtual smart card if asked (keys stored directly in the TPM have no PIN)." -ForegroundColor Cyan
     Show-Output "The TPM locks out the card after too many wrong attempts."
     $TestPath = "${SmartCardSSHDir}\test.txt"
     Set-Content -Path "${TestPath}" -Value "Test signature by Start-SmartCardSSHAgent.ps1" -Encoding ASCII

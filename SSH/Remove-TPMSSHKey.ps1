@@ -1,29 +1,29 @@
 ﻿<#
 .SYNOPSIS
-    Remove an SSH key from the TPM virtual smart card and from the personal certificate store
+    Remove an SSH key from the TPM or a TPM virtual smart card, and from the personal certificate store
 .DESCRIPTION
-    Deletes the private key from the virtual smart card, and then removes its certificate
+    Deletes the private key from the TPM virtual smart card or the TPM, and then removes its certificate
     from the personal certificate store of the current user.
     The key is lost permanently. Remove the public key from your Git servers separately.
 
-    By default, the key saved by New-SmartCardSSHKey.ps1 is removed, and also its public key file
-    and the configuration of Start-SmartCardSSHAgent.ps1.
-    Other keys can be removed with -Thumbprint. The keys can be listed with Get-SmartCardSSHKey.ps1.
+    By default, the key saved by New-SmartCardSSHKey.ps1 or New-TPMSSHKey.ps1 is removed,
+    and also its public key file and the configuration of Start-SmartCardSSHAgent.ps1.
+    Other keys can be removed with -Thumbprint. The keys can be listed with Get-TPMSSHKey.ps1.
 
     If the card of the key no longer exists, e.g. because it was destroyed,
     only the leftover certificate is removed.
 
-    Run this as a normal user. Windows may ask for the PIN of the virtual smart card.
+    Run this as a normal user. For keys on a virtual smart card, Windows may ask for the PIN of the card.
     Stop the agent with Start-SmartCardSSHAgent.ps1 -Stop before removing the key that it uses.
 .PARAMETER Thumbprint
-    Thumbprint of the certificate to remove. The default is the key saved by New-SmartCardSSHKey.ps1.
+    Thumbprint of the certificate to remove. The default is the key saved by New-SmartCardSSHKey.ps1 or New-TPMSSHKey.ps1.
 .PARAMETER KeepFiles
     Keep the public key file and the configuration of the agent script
-    when removing the key saved by New-SmartCardSSHKey.ps1.
+    when removing the key saved by New-SmartCardSSHKey.ps1 or New-TPMSSHKey.ps1.
 .EXAMPLE
-    .\Remove-SmartCardSSHKey.ps1
+    .\Remove-TPMSSHKey.ps1
 .EXAMPLE
-    .\Remove-SmartCardSSHKey.ps1 -Thumbprint "3F7A9C2E81D45B06E9C3A7F1D28B54E0C6A91F3D"
+    .\Remove-TPMSSHKey.ps1 -Thumbprint "3F7A9C2E81D45B06E9C3A7F1D28B54E0C6A91F3D"
 #>
 
 [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact="High")]
@@ -41,7 +41,7 @@ if (Test-Admin) {
     exit 1
 }
 
-$Certs = @(Get-SmartCardCertificate)
+$Certs = @(Get-TPMKeyCertificate)
 
 # The configuration may be missing, so it is optional here.
 $Config = $null
@@ -51,17 +51,17 @@ if (Test-Path "${SmartCardSSHConfig}") {
 
 if (-not $Thumbprint) {
     if ($null -eq $Config) {
-        Show-Output "The configuration was not found at `"${SmartCardSSHConfig}`". Give the certificate with -Thumbprint. The certificates can be listed with Get-SmartCardSSHKey.ps1." -ForegroundColor Red
+        Show-Output "The configuration was not found at `"${SmartCardSSHConfig}`". Give the certificate with -Thumbprint. The certificates can be listed with Get-TPMSSHKey.ps1." -ForegroundColor Red
         exit 1
     }
     $Thumbprint = $Config.Thumbprint
 }
 $Thumbprint = $Thumbprint.ToUpper()
 
-# Only certificates whose keys are on a smart card are removed, so e.g. a software key cannot be removed by mistake.
+# Only certificates whose keys are on a smart card or in the TPM are removed, so e.g. a software key cannot be removed by mistake.
 $Entry = $Certs | Where-Object { $_.Thumbprint -eq $Thumbprint } | Select-Object -First 1
 if ($null -eq $Entry) {
-    Show-Output "The certificate `"${Thumbprint}`" was not found among the certificates with keys on a smart card. They can be listed with Get-SmartCardSSHKey.ps1." -ForegroundColor Red
+    Show-Output "The certificate `"${Thumbprint}`" was not found among the certificates with keys on a TPM virtual smart card or in the TPM. They can be listed with Get-TPMSSHKey.ps1." -ForegroundColor Red
     exit 1
 }
 $Cert = $Entry.Certificate
@@ -70,7 +70,7 @@ if (Get-Process -Name "pageant" -ErrorAction SilentlyContinue) {
     Show-Output "Pageant is running. It may keep using the key until it is stopped with Start-SmartCardSSHAgent.ps1 -Stop." -ForegroundColor Yellow
 }
 
-if (-not $PSCmdlet.ShouldProcess("$($Entry.Subject) (${Thumbprint})", "Delete the key from the smart card and remove the certificate")) {
+if (-not $PSCmdlet.ShouldProcess("$($Entry.Subject) (${Thumbprint})", "Delete the key from the TPM or smart card and remove the certificate")) {
     exit 0
 }
 
@@ -82,8 +82,8 @@ try {
     # The card may no longer exist.
     Show-Output "The private key could not be opened: $($_.Exception.Message)" -ForegroundColor Yellow
 }
-if ($null -ne $Key -and $Key.Provider.Provider -eq $SmartCardKSP) {
-    Show-Output "Deleting the key from the smart card. Enter the PIN of the card if asked." -ForegroundColor Cyan
+if ($null -ne $Key -and @($SmartCardKSP, $TPMKSP) -contains $Key.Provider.Provider) {
+    Show-Output "Deleting the key. Enter the PIN of the virtual smart card if asked." -ForegroundColor Cyan
     try {
         $Key.Delete()
     } catch {
@@ -91,9 +91,9 @@ if ($null -ne $Key -and $Key.Provider.Provider -eq $SmartCardKSP) {
         Show-Output "The certificate was not removed."
         exit 1
     }
-    Show-Output "Deleted the key from the smart card."
+    Show-Output "Deleted the key."
 } else {
-    Show-Output "The key is not available on a smart card, so only the certificate is removed." -ForegroundColor Yellow
+    Show-Output "The key is not available, so only the certificate is removed." -ForegroundColor Yellow
 }
 
 Remove-Item -Path "Cert:\CurrentUser\My\${Thumbprint}"

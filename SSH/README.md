@@ -181,6 +181,35 @@ If the agent is not running, SSH connections using it fail without prompts.
   `certutil -scinfo` shows all readers and the certificates on the cards.
 
 
+### Key stored directly in the TPM
+The TPM virtual smart card of at least some TPMs supports only RSA keys of 2048 bits,
+which GitHub no longer accepts.
+The TPM itself supports ECDSA (tested: P-256 and P-384, but not P-521 with an AMD fTPM),
+so `New-TPMSSHKey.ps1` creates the key directly in the TPM, with the Microsoft Platform Crypto Provider,
+instead of on a virtual smart card.
+The agent scripts and the SSH configuration are the same as for the virtual smart card.
+
+```
+.\New-TPMSSHKey.ps1
+.\Start-SmartCardSSHAgent.ps1
+```
+The key is of the type ECDSA P-384 by default. `-KeyAlgorithm` selects `ECDSA_P256` or `RSA`.
+The public key is saved to `~/.ssh/id_ecdsa_tpm_<computer name>.pub`.
+
+There is **no PIN**, so the key can be used without prompts also right after logging in.
+The key is protected as follows:
+- The private key cannot be exported from the TPM. It is saved as a blob that only the TPM of this computer can load,
+  so a copy of the blob or of the disk is useless elsewhere.
+- The blob is in the user profile (`%LOCALAPPDATA%\Microsoft\Crypto\PCPKSP`), which other users cannot read.
+  However, the TPM does not check who is using the key. Any process that runs as your user,
+  and any administrator, can use the key whenever the computer is on, without logging in again or entering anything.
+- The key is therefore bound to this computer and user profile, but not to your Windows login session,
+  and it is not protected by a PIN or Windows Hello.
+
+Use the TPM virtual smart card instead if you prefer a PIN, and a Windows Hello or FIDO2 key for accessing servers.
+Keys of both kinds are listed by `.\Get-TPMSSHKey.ps1` and removed by `.\Remove-TPMSSHKey.ps1`.
+Only self-signed certificates are listed, so e.g. the certificates issued by a domain CA are not touched.
+
 ### Why not OpenSC
 The first version of these scripts used the [OpenSC](https://github.com/OpenSC/OpenSC) PKCS#11 module
 with the `ssh-agent` of Git for Windows. This does not work for the following reasons.
@@ -213,11 +242,11 @@ so none of these issues apply to it.
 ### Removal
 1. Stop the agent: `.\Start-SmartCardSSHAgent.ps1 -Stop`
 2. Remove the public key from your Git server and from `~/.ssh`.
-3. List the keys on the card with `.\Get-SmartCardSSHKey.ps1`.
+3. List the keys on the card with `.\Get-TPMSSHKey.ps1`.
    Then delete the key from the card and its certificate from the certificate store of the current user.
    Windows may ask for the PIN of the card.
    ```
-   .\Remove-SmartCardSSHKey.ps1
+   .\Remove-TPMSSHKey.ps1
    ```
    Without arguments this removes the key created by `New-SmartCardSSHKey.ps1`.
    Other keys, including leftover certificates of destroyed cards, can be removed with `-Thumbprint`.

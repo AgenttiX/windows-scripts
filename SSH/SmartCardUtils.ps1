@@ -23,6 +23,7 @@ $GitUsrBin = "${env:ProgramFiles}\Git\usr\bin"
 $PuTTYDir = "${env:ProgramFiles}\PuTTY"
 $Pageant = "${PuTTYDir}\pageant.exe"
 $SmartCardKSP = "Microsoft Smart Card Key Storage Provider"
+$TPMKSP = "Microsoft Platform Crypto Provider"
 $SmartCardSSHDir = "${env:LOCALAPPDATA}\SmartCardSSH"
 $SmartCardSSHConfig = "${SmartCardSSHDir}\config.json"
 # The ~/.ssh/agent directory is also used by OpenSSH for the default agent sockets.
@@ -194,21 +195,24 @@ public static extern bool CertGetCertificateContextProperty(IntPtr pCertContext,
     }
 }
 
-function Get-SmartCardCertificate {
+function Get-TPMKeyCertificate {
     <#
     .SYNOPSIS
-        List the certificates of the current user whose keys are stored with the smart card key storage provider
+        List the certificates of the current user whose keys are on a TPM virtual smart card or directly in the TPM
     .DESCRIPTION
         The key does not have to be available, so certificates of destroyed cards are also listed.
+        The Storage property is "TPM virtual smart card" or "TPM".
+        Only self-signed certificates are listed, like the ones created by the SSH key scripts,
+        so that e.g. the certificates issued by a domain CA are not listed or removed by mistake.
     #>
     [OutputType([PSCustomObject[]])]
     param()
     foreach ($Cert in Get-ChildItem -Path "Cert:\CurrentUser\My") {
-        if (-not $Cert.HasPrivateKey) {
+        if (-not $Cert.HasPrivateKey -or $Cert.Subject -ne $Cert.Issuer) {
             continue
         }
         $KeyInfo = Get-CertificateKeyProvider -Certificate $Cert
-        if ($null -eq $KeyInfo -or $KeyInfo.Provider -ne $SmartCardKSP) {
+        if ($null -eq $KeyInfo -or @($SmartCardKSP, $TPMKSP) -notcontains $KeyInfo.Provider) {
             continue
         }
         [PSCustomObject]@{
@@ -216,6 +220,7 @@ function Get-SmartCardCertificate {
             Subject = $Cert.Subject
             NotBefore = $Cert.NotBefore
             Container = $KeyInfo.Container
+            Storage = if ($KeyInfo.Provider -eq $SmartCardKSP) { "TPM virtual smart card" } else { "TPM" }
             Certificate = $Cert
         }
     }
