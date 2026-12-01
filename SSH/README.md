@@ -206,7 +206,15 @@ so none of these issues apply to it.
 ### Removal
 1. Stop the agent: `.\Start-SmartCardSSHAgent.ps1 -Stop`
 2. Remove the public key from your Git server and from `~/.ssh`.
-3. Remove the certificate from the certificate store of the current user (`certmgr.msc`, Personal).
+3. List the keys on the card with `.\Get-SmartCardSSHKey.ps1`.
+   Then delete the key from the card and its certificate from the certificate store of the current user.
+   Windows may ask for the PIN of the card.
+   ```
+   .\Remove-SmartCardSSHKey.ps1
+   ```
+   Without arguments this removes the key created by `New-SmartCardSSHKey.ps1`.
+   Other keys, including leftover certificates of destroyed cards, can be removed with `-Thumbprint`.
+   This also makes it possible to create a new key with the same name, e.g. one with a different `-KeyLength`.
 4. Find the instance ID of the virtual smart card, which is of the format `ROOT\SMARTCARDREADER\000n`:
    ```
    .\Get-TPMVirtualSmartCard.ps1

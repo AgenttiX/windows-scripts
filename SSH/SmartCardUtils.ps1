@@ -14,11 +14,6 @@
 
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
     "PSUseDeclaredVarsMoreThanAssignments",
-    "SmartCardKSP",
-    Justification="Used in scripts"
-)]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-    "PSUseDeclaredVarsMoreThanAssignments",
     "SmartCardSSHSocket",
     Justification="Used in scripts"
 )]
@@ -153,6 +148,77 @@ function Get-SmartCardSSHConfig {
         throw "The configuration was not found at `"${SmartCardSSHConfig}`". Run New-SmartCardSSHKey.ps1 first."
     }
     return Get-Content -Path "${SmartCardSSHConfig}" -Raw | ConvertFrom-Json
+}
+
+function Get-CertificateKeyProvider {
+    <#
+    .SYNOPSIS
+        Get the key storage provider and the key container name saved in a certificate
+    .DESCRIPTION
+        This reads the key association stored with the certificate in the certificate store,
+        so it works also when the key is not available, e.g. because the card has been destroyed.
+        Returns $null if the certificate has no key association.
+    .LINK
+        https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/ns-wincrypt-crypt_key_prov_info
+    #>
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory=$true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate
+    )
+    if (-not ("SmartCardSSH.CertProperty" -as [type])) {
+        Add-Type -Namespace "SmartCardSSH" -Name "CertProperty" -MemberDefinition @"
+[DllImport("crypt32.dll", SetLastError = true)]
+public static extern bool CertGetCertificateContextProperty(IntPtr pCertContext, uint dwPropId, IntPtr pvData, ref uint pcbData);
+"@
+    }
+    # CERT_KEY_PROV_INFO_PROP_ID
+    $PropertyId = 2
+    [uint32]$Size = 0
+    if (-not [SmartCardSSH.CertProperty]::CertGetCertificateContextProperty($Certificate.Handle, $PropertyId, [IntPtr]::Zero, [ref]$Size)) {
+        return $null
+    }
+    $Buffer = [System.Runtime.InteropServices.Marshal]::AllocHGlobal([int]$Size)
+    try {
+        if (-not [SmartCardSSH.CertProperty]::CertGetCertificateContextProperty($Certificate.Handle, $PropertyId, $Buffer, [ref]$Size)) {
+            return $null
+        }
+        # The first two fields of CRYPT_KEY_PROV_INFO are the container name and the provider name.
+        $ContainerPointer = [System.Runtime.InteropServices.Marshal]::ReadIntPtr($Buffer, 0)
+        $ProviderPointer = [System.Runtime.InteropServices.Marshal]::ReadIntPtr($Buffer, [IntPtr]::Size)
+        return [PSCustomObject]@{
+            Container = [System.Runtime.InteropServices.Marshal]::PtrToStringUni($ContainerPointer)
+            Provider = [System.Runtime.InteropServices.Marshal]::PtrToStringUni($ProviderPointer)
+        }
+    } finally {
+        [System.Runtime.InteropServices.Marshal]::FreeHGlobal($Buffer)
+    }
+}
+
+function Get-SmartCardCertificate {
+    <#
+    .SYNOPSIS
+        List the certificates of the current user whose keys are stored with the smart card key storage provider
+    .DESCRIPTION
+        The key does not have to be available, so certificates of destroyed cards are also listed.
+    #>
+    [OutputType([PSCustomObject[]])]
+    param()
+    foreach ($Cert in Get-ChildItem -Path "Cert:\CurrentUser\My") {
+        if (-not $Cert.HasPrivateKey) {
+            continue
+        }
+        $KeyInfo = Get-CertificateKeyProvider -Certificate $Cert
+        if ($null -eq $KeyInfo -or $KeyInfo.Provider -ne $SmartCardKSP) {
+            continue
+        }
+        [PSCustomObject]@{
+            Thumbprint = $Cert.Thumbprint
+            Subject = $Cert.Subject
+            NotBefore = $Cert.NotBefore
+            Container = $KeyInfo.Container
+            Certificate = $Cert
+        }
+    }
 }
 
 function ConvertTo-MsysPath {
