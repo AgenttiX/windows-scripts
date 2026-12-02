@@ -74,3 +74,11 @@ language = "system"
 pass_filenames = false
 always_run = true
 priority = 10
+
+[[repos.hooks]]
+id = "invoke-lint"
+name = "PSScriptAnalyzer"
+entry = "pwsh -NoProfile -File ./Invoke-Lint.ps1"
+language = "system"
+files = '\.(ps1|psm1)$'
+priority = 10

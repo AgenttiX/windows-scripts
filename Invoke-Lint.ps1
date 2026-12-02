@@ -10,7 +10,8 @@
     This script is intentionally standalone. It does not dot-source Utils.ps1, so that it
     can also be run on a non-Windows CI runner with PowerShell 7.
 .PARAMETER Path
-    The file or directory to analyze. Defaults to the directory of this script.
+    The files and directories to analyze. Defaults to the directory of this script.
+    Multiple paths can be given, which allows pre-commit hooks to pass only the changed files.
 .PARAMETER Severity
     The severities to report. Defaults to all of them.
 .PARAMETER FailOn
@@ -24,12 +25,15 @@
 .EXAMPLE
     pwsh ./Invoke-Lint.ps1 -Fix
 .EXAMPLE
+    pwsh ./Invoke-Lint.ps1 Maintenance.ps1 Utils.ps1
+.EXAMPLE
     pwsh ./Invoke-Lint.ps1 -Severity Error, Warning -FailOn Warning
 #>
 
 [CmdletBinding()]
 param(
-    [string]$Path = $PSScriptRoot,
+    [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
+    [string[]]$Path = @($PSScriptRoot),
     [ValidateSet("Error", "Warning", "Information")]
     [string[]]$Severity = @("Error", "Warning", "Information"),
     [ValidateSet("Error", "Warning", "Information", "None")]
@@ -147,21 +151,23 @@ function Get-LintTarget {
     .SYNOPSIS
         Resolve the -Path parameter into the list of files to lint
     .PARAMETER Target
-        The file or directory given on the command line
+        The files and directories given on the command line
     #>
     [OutputType([string[]])]
     param(
-        [Parameter(Mandatory = $true)][string]$Target
+        [Parameter(Mandatory = $true)][string[]]$Target
     )
-    $Resolved = (Resolve-Path -LiteralPath "${Target}").ProviderPath
     $Files = [System.Collections.Generic.List[string]]::new()
-    if (Test-Path -LiteralPath "${Resolved}" -PathType Container) {
-        Add-LintTarget -Directory "${Resolved}" -Accumulator $Files
-    } else {
-        $Files.Add($Resolved)
+    foreach ($Entry in $Target) {
+        $Resolved = (Resolve-Path -LiteralPath "${Entry}").ProviderPath
+        if (Test-Path -LiteralPath "${Resolved}" -PathType Container) {
+            Add-LintTarget -Directory "${Resolved}" -Accumulator $Files
+        } elseif ($LintExtensions -contains [IO.Path]::GetExtension($Resolved)) {
+            $Files.Add($Resolved)
+        }
     }
     $Files.Sort()
-    return $Files.ToArray()
+    return @($Files | Select-Object -Unique)
 }
 
 function Repair-File {
@@ -236,15 +242,19 @@ if (-not (Test-Path -LiteralPath "${SettingsPath}")) {
 }
 Install-Analyzer
 
-$Root = (Resolve-Path -LiteralPath "${Path}").ProviderPath
-if (-not (Test-Path -LiteralPath "${Root}" -PathType Container)) {
-    # Report the paths of a single file relative to its directory.
-    $Root = Split-Path -Path "${Root}" -Parent
+if (@($Path).Count -eq 1) {
+    $Root = (Resolve-Path -LiteralPath "$($Path[0])").ProviderPath
+    if (-not (Test-Path -LiteralPath "${Root}" -PathType Container)) {
+        # Report the paths of a single file relative to its directory.
+        $Root = Split-Path -Path "${Root}" -Parent
+    }
+} else {
+    $Root = $PSScriptRoot
 }
 # The array subexpression is required, since PowerShell unrolls a single-element array into a string.
-$Targets = @(Get-LintTarget -Target "${Path}")
+$Targets = @(Get-LintTarget -Target $Path)
 if ($Targets.Count -eq 0) {
-    Write-Output "No PowerShell files were found in `"${Root}`"."
+    Write-Output "No PowerShell files were found to lint."
     exit 0
 }
 Write-Output "Analyzing $($Targets.Count) file(s) in `"${Root}`" with `"${SettingsPath}`"."
