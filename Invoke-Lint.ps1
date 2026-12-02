@@ -16,7 +16,7 @@
     The severities to report. Defaults to all of them.
 .PARAMETER FailOn
     The lowest severity that makes the script exit with a non-zero exit code.
-    "None" never fails. Defaults to "Error".
+    "None" never fails. Defaults to "Warning".
 .PARAMETER Fix
     Apply the automatic formatting fixes of Invoke-Formatter to the analyzed files
     before reporting. The files are rewritten in place, preserving their encoding.
@@ -27,7 +27,7 @@
 .EXAMPLE
     pwsh ./Invoke-Lint.ps1 Maintenance.ps1 Utils.ps1
 .EXAMPLE
-    pwsh ./Invoke-Lint.ps1 -Severity Error, Warning -FailOn Warning
+    pwsh ./Invoke-Lint.ps1 -FailOn Error
 #>
 
 [CmdletBinding()]
@@ -37,7 +37,7 @@ param(
     [ValidateSet("Error", "Warning", "Information")]
     [string[]]$Severity = @("Error", "Warning", "Information"),
     [ValidateSet("Error", "Warning", "Information", "None")]
-    [string]$FailOn = "Error",
+    [string]$FailOn = "Warning",
     [switch]$Fix
 )
 

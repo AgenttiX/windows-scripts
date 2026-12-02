@@ -33,9 +33,8 @@ Apply the automatic formatting fixes with:
 ```
 pwsh ./Invoke-Lint.ps1 -Fix
 ```
-New code should produce no findings at all. The build fails only on `Error` findings,
-since the older scripts still have known warnings. Raise the threshold with
-`-FailOn Warning` once those have been cleaned up.
+New code should produce no findings at all. The build fails on `Error` and `Warning` findings.
+Lower the threshold with `-FailOn Error`, or raise it with `-FailOn Information`.
 
 The CI workflow runs the same script, so a clean local run means a clean CI run.
 
