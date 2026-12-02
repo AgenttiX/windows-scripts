@@ -425,10 +425,11 @@ if (Test-CommandExists "winget") {
 }
 
 # BleachBit
-$bleachbit_path_native = "${env:ProgramFiles}\BleachBit\bleachbit_console.exe"
-$bleachbit_path_x86 = "${env:ProgramFiles(x86)}\BleachBit\bleachbit_console.exe"
-
+# This is run before the per-software updates to ensure that the caches BleachBit cleans are not in use.
 if ($Clean -or $Deep) {
+    $bleachbit_path_native = "${env:ProgramFiles}\BleachBit\bleachbit_console.exe"
+    $bleachbit_path_x86 = "${env:ProgramFiles(x86)}\BleachBit\bleachbit_console.exe"
+
     if ((-not ((Test-Path $bleachbit_path_native) -or (Test-Path $bleachbit_path_x86))) -and (Test-CommandExists "choco")) {
         choco install bleachbit -y
     }
@@ -529,8 +530,13 @@ if (Test-CommandExists "claude") {
 
 if (Test-CommandExists "docker") {
     Show-Output -ForegroundColor Cyan "Cleaning Docker"
-    if ($Docker) {docker system prune -f -a}
+    if ($Clean -or $Deep -or $Docker) {
+        docker system prune -a -f
+        docker builder prune -a
+    }
     else {docker system prune -f}
+    # This is needed before updating the WSL kernel or compacting docker_data.vhdx
+    docker desktop stop
 } else {
     Show-Output "Docker was not found."
 }
@@ -545,6 +551,34 @@ if (Test-CommandExists "llama.exe") {
 if (Test-CommandExists "wsl") {
     wsl --update
 }
+
+# Cleaning
+if ($Clean -or $Deep) {
+    # Remove Chocolatey HTTP cache
+    choco cache remove
+    if ($Deep) {
+        # Remove Chocolatey cache of downloaded installers
+        Remove-Item "${env:LOCALAPPDATA}\Temp\chocolatey" -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if (($Clean -or $Deep -or $Docker) -and (Test-CommandExists "wsl")) {
+    # Shut down WSL before removing its crash reports or compacting docker_data.vhdx
+    wsl --shutdown
+    # Remove WSL crash reports
+    Remove-Item "${env:LOCALAPPDATA}\Temp\wsl-crashes" -Recurse -Force -ErrorAction SilentlyContinue
+
+    if ($Deep -or $Docker) {
+        # Docker VHDX compaction
+        $DockerDataPath = "${env:LOCALAPPDATA}\Docker\wsl\disk\docker_data.vhdx"
+        if (Test-Path $DockerDataPath) {
+            Optimize-VHD -Path $DockerDataPath -Mode Full
+        } else {
+            Show-Output "Docker VHDX was not found at `"${DockerDataPath}`". Skipping its optimization."
+        }
+    }
+}
+
 
 # -----
 # Misc tasks that may require user input
