@@ -8,20 +8,20 @@ $RepoPath = (Get-Item "${PSScriptRoot}").Parent.FullName
 $GitPath = (Get-Item "${PSScriptRoot}").Parent.Parent.FullName
 $UtilsPath = "${RepoPath}\Utils.ps1"
 if (-not (Test-Path "${UtilsPath}")) {
-    Write-Host "Utils.ps1 was not found at ${UtilsPath}"
+    Write-Output "Utils.ps1 was not found at ${UtilsPath}"
     return
 }
 . "${UtilsPath}"
 
 $ConfigDir = "${GitPath}\${RepoName}\ssh"
 if (-not (Test-Path "${ConfigDir}")) {
-    Write-Host "The SSH configuration was not found at ${ConfigDir}"
+    Show-Output "The SSH configuration was not found at ${ConfigDir}"
     return
 }
 
 $ControlMasterDir = "${ConfigDir}\controlmasters"
 if (-not (Test-Path "${ControlMasterDir}")) {
-    Write-Host "The SSH ControlMasters directory was not found. Creating it at `"${ControlMasterDir}`"."
+    Show-Output "The SSH ControlMasters directory was not found. Creating it at `"${ControlMasterDir}`"."
     New-Item -Path "${ControlMasterDir}" -ItemType "directory"
 }
 
@@ -57,7 +57,8 @@ if ((Get-Item "${OpenSSH10LegacyPath}" -ErrorAction SilentlyContinue).LinkType -
     Remove-Item "${OpenSSH10LegacyPath}"
 }
 $OpenSSH10ConfPath = "${ConfigDir}\openssh10$([char]0xF03A)msys.conf"
-$SSHVersion = (& ssh -V 2>&1 | Out-String)
+$SSHCommand = "ssh"  # Resolved through the alias set by Profile/Profile.ps1, if any.
+$SSHVersion = (& $SSHCommand -V 2>&1 | Out-String)
 if (($SSHVersion -notmatch "for_Windows") -and ($SSHVersion -match "OpenSSH_(\d+)\.") -and ([int]$Matches[1] -ge 10)) {
     Show-Output "Creating symlink to the configuration for OpenSSH 10.0 or newer for the OpenSSH of Git for Windows."
     if (Test-Path -LiteralPath "${OpenSSH10ConfPath}") {

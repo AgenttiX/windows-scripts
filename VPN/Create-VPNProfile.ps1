@@ -36,7 +36,7 @@ $Connection = Get-VpnConnection -Name $TemplateName
 if(!$Connection)
 {
     $Message = "Unable to get $TemplateName connection profile: $_"
-    Write-Host "$Message"
+    Write-Output "$Message"
     exit
 }
 $EAPSettings= $Connection.EapConfigXmlStream.InnerXml
@@ -172,4 +172,4 @@ $Script | Out-File -FilePath "${ScriptPath}"
 . "$(Split-Path -Parent ${PSScriptRoot})\Sign-Script.ps1" -FilePath "${ScriptPath}"
 
 $Message = "Successfully created VPN_Profile.xml and VPN_Profile.ps1 on the desktop."
-Write-Host "$Message"
+Write-Output "$Message"

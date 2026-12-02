@@ -11,7 +11,11 @@
     https://learn.microsoft.com/en-us/powershell/module/vpnclient/set-vpnconnectionipsecconfiguration
 #>
 
-Write-Host "Loading VPN security settings from file."
+# This file is dot-sourced, and the variables are used by the scripts that source it.
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute("PSUseDeclaredVarsMoreThanAssignments", "", Justification="Used by the scripts that dot-source this file")]
+param()
+
+Write-Output "Loading VPN security settings from file."
 
 # "Specifies authentication header (AH) transform in the IPsec policy."
 $AuthenticationTransformConstants = "SHA256128"

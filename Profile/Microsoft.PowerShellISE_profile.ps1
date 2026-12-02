@@ -1,4 +1,4 @@
-function Toggle-Comment {
+function Switch-Comment {
     <#
     .LINK
         https://superuser.com/a/1730675
@@ -16,4 +16,4 @@ function Toggle-Comment {
 }
 
 # https://superuser.com/a/1730675
-$psise.CurrentPowerShellTab.AddOnsMenu.Submenus.Add('Toggle Comment', { Toggle-Comment }, 'CTRL+K') | Out-Null
+$psise.CurrentPowerShellTab.AddOnsMenu.Submenus.Add('Toggle Comment', { Switch-Comment }, 'CTRL+K') | Out-Null

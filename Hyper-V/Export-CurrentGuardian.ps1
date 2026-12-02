@@ -19,7 +19,7 @@ $ExportedGuardianPath = $Path
 # Retrieving the current Host Guardian Service client configuration
 $HgsClientConfiguration = Get-HgsClientConfiguration
 
-If (($HgsClientConfiguration| Select -ExpandProperty Mode) -eq "HostGuardianService")
+If (($HgsClientConfiguration| Select-Object -ExpandProperty Mode) -eq "HostGuardianService")
 { # The destination system is configured to use a Host Guardian Service
   # Build the URL to download the HGS's metadata.xml
   $MetadataXmlUrl = $HgsClientConfiguration.KeyProtectionServerUrl, "service/metadata/2014-07/metadata.xml" -join "/"
@@ -35,7 +35,7 @@ else
   If (!$UntrustedGuardian)
   {
     # Creating new UntrustedGuardian since it did not exist
-    $UntrustedGuardian = New-HgsGuardian -Name UntrustedGuardian –GenerateCertificates
+    $UntrustedGuardian = New-HgsGuardian -Name UntrustedGuardian -GenerateCertificates
   }
 
   # Exporting the UntrustedGuardian to the destination path

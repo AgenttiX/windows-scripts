@@ -20,7 +20,7 @@ $destinationguardianname = $Name
 $destinationguardian = Get-HgsGuardian -Name $destinationguardianname
 
 # Check if system is running in HGS local mode
-If ((Get-HgsClientConfiguration | select -ExpandProperty Mode) -ne "Local")
+If ((Get-HgsClientConfiguration | Select-Object -ExpandProperty Mode) -ne "Local")
 {
     throw "HGS local mode required to update the key protector"
 }

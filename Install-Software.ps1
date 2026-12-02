@@ -779,6 +779,7 @@ function Install-ThorlabsKinesis {
         https://www.thorlabs.com/software-pages/motion_control/
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute("PSUseSingularNouns", "", Justification="Thorlabs Kinesis is a singular noun")]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute("PSReviewUnusedParameter", "Version", Justification="Documents the software version; the download URLs use Version2")]
     param(
         [string]$Version = "1.14.59",
         [string]$Version2 = "26708"
@@ -984,7 +985,6 @@ function New-Table {
     .LINK
         https://docs.microsoft.com/en-us/dotnet/api/system.windows.forms.datagridview
     #>
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute("PSAvoidAssignmentToAutomaticVariable", "sender", Justification="Probably used by library code")]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute("PSReviewUnusedParameter", "e", Justification="Probably used by library code")]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute("PSReviewUnusedParameter", "Form", Justification="Reserved for future use")]
     [OutputType([system.Windows.Forms.DataGridView])]
@@ -1054,11 +1054,11 @@ function New-Table {
     # https://stackoverflow.com/a/23763025/
     $dataBindingComplete = {
         param (
-            [object]$sender,
+            [object]$Source,
             [System.EventArgs]$e
         )
         Show-Output "Locking the table columns from modifications.";
-        $Grid = [System.Windows.Forms.DataGridView]$sender;
+        $Grid = [System.Windows.Forms.DataGridView]$Source;
         # Show-Output $Grid.Columns;
         foreach($column in $Grid.Columns) {
             if ($column.Name -ne "Selected") {

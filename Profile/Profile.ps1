@@ -59,7 +59,9 @@ if (-not $SSHAgentRunning) {
     # The OpenSSH of Git for Windows cannot bind a socket through a junction, such as a symlinked ~/.ssh.
     # It fails with "Address already in use" and retries with new random names in an endless loop,
     # so "-T" is used to create the socket in /tmp as in the earlier versions.
-    ssh-agent -s -T > "${Env:USERPROFILE}\.ssh-agent-info"
+    # The command name is in a variable to use the ssh-agent alias set above, or the one in PATH if there is no alias.
+    $SSHAgentCommand = "ssh-agent"
+    & $SSHAgentCommand -s -T > "${Env:USERPROFILE}\.ssh-agent-info"
     $SSHAgentStarted = $true
 }
 if ($SSHAgentStarted -or (-not [Environment]::GetEnvironmentVariable("SSH_AUTH_SOCK", "User"))) {

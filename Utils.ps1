@@ -1040,7 +1040,7 @@ function New-DesktopShortcut {
     } else {
         $Path = "${CommonDesktopPath}\${Name}.lnk"
     }
-    New-Shortcut -Path $Path -TargetPath $TargetPath -Arguments $Arguments -WorkingDirectory $WorkingDirectory
+    New-Shortcut -Path $Path -TargetPath $TargetPath -Arguments $Arguments -IconLocation $IconLocation -WorkingDirectory $WorkingDirectory
 }
 
 function New-StartMenuShortcut {
@@ -1058,7 +1058,7 @@ function New-StartMenuShortcut {
     } else {
         $Path = "${CommonStartMenuPath}\${Name}.lnk"
     }
-    New-Shortcut -Path $Path -TargetPath $TargetPath -Arguments $Arguments -WorkingDirectory $WorkingDirectory
+    New-Shortcut -Path $Path -TargetPath $TargetPath -Arguments $Arguments -IconLocation $IconLocation -WorkingDirectory $WorkingDirectory
 }
 
 function Request-DomainConnection {
