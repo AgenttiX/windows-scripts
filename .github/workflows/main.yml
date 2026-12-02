@@ -13,7 +13,7 @@ jobs:
       # PSScriptAnalyzerSettings.psd1, so running it locally gives the same result as here.
       - name: Lint with PSScriptAnalyzer
         shell: pwsh
-        run: ./Invoke-Lint.ps1 -FailOn Error
+        run: ./Invoke-Lint.ps1
   report:
     name: Run reporting script
     runs-on: windows-latest
