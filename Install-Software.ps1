@@ -182,6 +182,8 @@ $WingetPrograms = [ordered]@{
     "Azure CLI" = "Microsoft.AzureCLI", "Command-line interface for Microsoft Azure";
     "delta" = "dandavison.delta", "Syntax highlighting for git, diff, grep etc.";
     "NVIDIA CUDA" = "Nvidia.CUDA", "NVIDIA GPU computing libraries";
+    "OpenCode Desktop" = "Anomaly.OpenCode.Desktop", "Open source AI harness / coding agent";
+    # "Open WebUI Desktop" = "OpenWebUI.OpenWebUI", "Open source AI platform client";
     "PowerShell" = "Microsoft.PowerShell", "The new cross-platform PowerShell (>= 7)";
     "pstop" = "marlocarlo.pstop", "Terminal-based system monitor (htop for Windows)";
     # The PowerToys version available from WinGet is a preview.
