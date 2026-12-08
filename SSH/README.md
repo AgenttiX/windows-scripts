@@ -200,7 +200,9 @@ List the supported algorithms and key types of your TPM with:
 ```
 .\Get-TPMAlgorithm.ps1
 ```
-It queries the TPM with read-only commands, and tests the key types by creating temporary keys that are not saved.
+It queries the TPM with read-only commands, and tests the key types by creating temporary keys that are not saved
+and signing with them. It also shows the manufacturer and vendor ID of the TPM,
+and which key types are compatible with WPA3-Enterprise 192-bit mode (ECDSA P-384 or RSA of at least 3072 bits).
 It works as a normal user. The key types of the TPM virtual smart card are a separate matter, since the card supports less.
 The public key is saved to `~/.ssh/id_ecdsa_tpm_<computer name>.pub`.
 

@@ -9,11 +9,20 @@
     This works as a normal user.
 
     Windows accesses the TPM through the Microsoft Platform Crypto Provider, which may support less than the TPM.
-    Therefore, the script also tests which SSH key types the provider accepts, by creating temporary keys
-    that are not saved. The key types that New-TPMSSHKey.ps1 can create are the ones supported by both.
+    Therefore, the script also tests which key types the provider supports, by creating temporary keys
+    that are not saved, and by signing and verifying a test hash with them.
+    Nothing is stored in the TPM or in the certificate stores.
+    The key types that New-TPMSSHKey.ps1 can create are the ones supported by both.
+
+    The key types are also marked with their compatibility with WPA3-Enterprise 192-bit mode,
+    which requires ECDSA P-384 or RSA with at least 3072 bits for the whole certificate chain.
+    Use this to check whether a client can enroll TPM-backed certificates for it.
+    P-521 is tested for information only, as WPA3 192-bit mode does not use it.
 
     Key types supported by a TPM virtual smart card are a separate matter,
     since the card may support less than the TPM.
+.PARAMETER Provider
+    The CNG key storage provider whose key types are tested.
 .EXAMPLE
     .\Get-TPMAlgorithm.ps1
 .LINK
@@ -21,7 +30,9 @@
 #>
 
 [CmdletBinding()]
-param()
+param(
+    [string]$Provider = "Microsoft Platform Crypto Provider"
+)
 
 Set-StrictMode -Version 3.0
 . "${PSScriptRoot}\..\Utils.ps1"
@@ -59,6 +70,14 @@ $AlgorithmCategories = [ordered]@{
 $CurveNames = @{
     0x0001 = "NIST P-192"; 0x0002 = "NIST P-224"; 0x0003 = "NIST P-256"; 0x0004 = "NIST P-384"
     0x0005 = "NIST P-521"; 0x0010 = "BN P-256"; 0x0011 = "BN P-638"; 0x0020 = "SM2 P-256"
+}
+# From the TCG TPM Vendor ID Registry
+$ManufacturerNames = @{
+    "AMD" = "AMD"; "ATML" = "Atmel"; "BRCM" = "Broadcom"; "CSCO" = "Cisco"; "FLYS" = "Flyslice Technologies"
+    "GOOG" = "Google"; "HISI" = "Huawei"; "HPE" = "HPE"; "IBM" = "IBM"; "IFX" = "Infineon"; "INTC" = "Intel"
+    "LEN" = "Lenovo"; "MSFT" = "Microsoft"; "NSM" = "National Semiconductor"; "NTC" = "Nuvoton Technology"
+    "NTZ" = "Nationz"; "QCOM" = "Qualcomm"; "ROCC" = "Fuzhou Rockchip"; "SMSC" = "SMSC"; "SMSN" = "Samsung"
+    "SNS" = "Sinosun"; "STM" = "STMicroelectronics"; "TXN" = "Texas Instruments"; "WEC" = "Winbond"
 }
 
 function ConvertTo-BigEndian {
@@ -199,28 +218,69 @@ function Test-TPMParameter {
 function Test-ProviderKey {
     <#
     .SYNOPSIS
-        Test whether the Microsoft Platform Crypto Provider can create a key of the type
+        Test whether the key storage provider can create a key of the type and sign with it
     .DESCRIPTION
         The key is not saved, since it has no name, and it is discarded immediately.
+    .OUTPUTS
+        A custom object with the properties Supported and Message, which explains a failure.
     #>
-    [OutputType([bool])]
+    [OutputType([PSCustomObject])]
     param(
+        [Parameter(Mandatory=$true)][string]$ProviderName,
         [Parameter(Mandatory=$true)][System.Security.Cryptography.CngAlgorithm]$Algorithm,
+        [Parameter(Mandatory=$true)][ValidateSet("SHA256", "SHA384", "SHA512")][string]$Hash,
         [int]$Length = 0
     )
     $Parameters = New-Object System.Security.Cryptography.CngKeyCreationParameters
-    $Parameters.Provider = New-Object System.Security.Cryptography.CngProvider $TPMKSP
+    $Parameters.Provider = New-Object System.Security.Cryptography.CngProvider $ProviderName
     $Parameters.KeyUsage = [System.Security.Cryptography.CngKeyUsages]::Signing
     if ($Length -gt 0) {
         $LengthProperty = New-Object System.Security.Cryptography.CngProperty "Length", ([BitConverter]::GetBytes([int]$Length)), ([System.Security.Cryptography.CngPropertyOptions]::None)
         $Parameters.Parameters.Add($LengthProperty)
     }
+    $Key = $null
+    $Signer = $null
+    $Message = ""
     try {
         $Key = [System.Security.Cryptography.CngKey]::Create($Algorithm, $null, $Parameters)
-        $Key.Dispose()
-        return $true
+        $HashAlgorithm = switch ($Hash) {
+            "SHA256" { [System.Security.Cryptography.SHA256]::Create() }
+            "SHA384" { [System.Security.Cryptography.SHA384]::Create() }
+            "SHA512" { [System.Security.Cryptography.SHA512]::Create() }
+        }
+        $Digest = $HashAlgorithm.ComputeHash([byte[]](1..64))
+        $HashAlgorithm.Dispose()
+        if ($Algorithm -eq [System.Security.Cryptography.CngAlgorithm]::Rsa) {
+            $Signer = New-Object System.Security.Cryptography.RSACng $Key
+            $HashName = New-Object System.Security.Cryptography.HashAlgorithmName $Hash
+            $Padding = [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+            $Signature = $Signer.SignHash($Digest, $HashName, $Padding)
+            $Valid = $Signer.VerifyHash($Digest, $Signature, $HashName, $Padding)
+        } else {
+            $Signer = New-Object System.Security.Cryptography.ECDsaCng $Key
+            $Signature = $Signer.SignHash($Digest)
+            $Valid = $Signer.VerifyHash($Digest, $Signature)
+        }
+        if (-not $Valid) {
+            $Message = "The key was created, but its $Hash signature did not verify."
+        }
     } catch {
-        return $false
+        $Exception = $_.Exception
+        while ($Exception.InnerException) {
+            $Exception = $Exception.InnerException
+        }
+        $Message = $Exception.Message.Trim()
+    } finally {
+        if ($Signer) {
+            $Signer.Dispose()
+        }
+        if ($Key) {
+            $Key.Dispose()
+        }
+    }
+    return [PSCustomObject]@{
+        Supported = ($Message -eq "")
+        Message = $Message
     }
 }
 
@@ -256,8 +316,17 @@ try {
     $Revision = Get-TPMProperty 0x102
     $FirmwareHigh = Get-TPMProperty 0x10B
     $FirmwareLow = Get-TPMProperty 0x10C
+    $ManufacturerId = ConvertTo-AsciiText (Get-TPMProperty 0x105)
+    if ($ManufacturerNames.ContainsKey($ManufacturerId)) {
+        $Manufacturer = "$($ManufacturerNames[$ManufacturerId]) ($ManufacturerId)"
+    } else {
+        $Manufacturer = $ManufacturerId
+    }
+    # The vendor ID is the model of the TPM, split into 4 properties of 4 characters each.
+    $VendorId = (0x106..0x109 | ForEach-Object { ConvertTo-AsciiText (Get-TPMProperty $_) }) -join ""
     Show-Output "TPM" -ForegroundColor Cyan
-    Show-Output "  Manufacturer:     $(ConvertTo-AsciiText (Get-TPMProperty 0x105))"
+    Show-Output "  Manufacturer:     $Manufacturer"
+    Show-Output "  Vendor ID:        $VendorId"
     Show-Output "  Specification:    $(ConvertTo-AsciiText $Family), revision $([Math]::Floor($Revision / 100)).$($Revision % 100)"
     Show-Output ("  Firmware version: {0}.{1}.{2}.{3}" -f ($FirmwareHigh -shr 16), ($FirmwareHigh -band 0xFFFF), ($FirmwareLow -shr 16), ($FirmwareLow -band 0xFFFF))
 
@@ -310,24 +379,47 @@ try {
     Show-Output "RSA key lengths accepted by the TPM (of 1024, 2048, 3072 and 4096 bits)" -ForegroundColor Cyan
     Show-Output "  $($RsaLengths -join ', ')"
 
-    # The SSH key types of New-TPMSSHKey.ps1
-    $SshTypes = @(
-        @{ Name = "ECDSA P-256"; Tpm = (Test-TPMParameter -Type ECC -Size 3); Algorithm = [System.Security.Cryptography.CngAlgorithm]::ECDsaP256; Length = 0 }
-        @{ Name = "ECDSA P-384"; Tpm = (Test-TPMParameter -Type ECC -Size 4); Algorithm = [System.Security.Cryptography.CngAlgorithm]::ECDsaP384; Length = 0 }
-        @{ Name = "ECDSA P-521"; Tpm = (Test-TPMParameter -Type ECC -Size 5); Algorithm = [System.Security.Cryptography.CngAlgorithm]::ECDsaP521; Length = 0 }
-        @{ Name = "RSA 2048"; Tpm = (Test-TPMParameter -Type RSA -Size 2048); Algorithm = [System.Security.Cryptography.CngAlgorithm]::Rsa; Length = 2048 }
-        @{ Name = "RSA 3072"; Tpm = (Test-TPMParameter -Type RSA -Size 3072); Algorithm = [System.Security.Cryptography.CngAlgorithm]::Rsa; Length = 3072 }
-        @{ Name = "RSA 4096"; Tpm = (Test-TPMParameter -Type RSA -Size 4096); Algorithm = [System.Security.Cryptography.CngAlgorithm]::Rsa; Length = 4096 }
+    # The key types of New-TPMSSHKey.ps1 and of TPM-backed certificates
+    $Cng = [System.Security.Cryptography.CngAlgorithm]
+    $KeyTypes = @(
+        @{ Name = "ECDSA P-256"; Tpm = (Test-TPMParameter -Type ECC -Size 3); Algorithm = $Cng::ECDsaP256; Length = 0; Hash = "SHA256"; Wpa3 = $false }
+        @{ Name = "ECDSA P-384"; Tpm = (Test-TPMParameter -Type ECC -Size 4); Algorithm = $Cng::ECDsaP384; Length = 0; Hash = "SHA384"; Wpa3 = $true }
+        @{ Name = "ECDSA P-521"; Tpm = (Test-TPMParameter -Type ECC -Size 5); Algorithm = $Cng::ECDsaP521; Length = 0; Hash = "SHA512"; Wpa3 = $false }
+        @{ Name = "RSA 2048"; Tpm = (Test-TPMParameter -Type RSA -Size 2048); Algorithm = $Cng::Rsa; Length = 2048; Hash = "SHA256"; Wpa3 = $false }
+        @{ Name = "RSA 3072"; Tpm = (Test-TPMParameter -Type RSA -Size 3072); Algorithm = $Cng::Rsa; Length = 3072; Hash = "SHA384"; Wpa3 = $true }
+        @{ Name = "RSA 4096"; Tpm = (Test-TPMParameter -Type RSA -Size 4096); Algorithm = $Cng::Rsa; Length = 4096; Hash = "SHA384"; Wpa3 = $true }
     )
     Show-Output ""
-    Show-Output "SSH key types" -ForegroundColor Cyan
-    Show-Output ("  {0,-12} {1,-6} {2}" -f "Type", "TPM", "Windows provider (New-TPMSSHKey.ps1)")
-    foreach ($Type in $SshTypes) {
-        $ProviderSupport = Test-ProviderKey -Algorithm $Type.Algorithm -Length $Type.Length
-        Show-Output ("  {0,-12} {1,-6} {2}" -f $Type.Name, (Format-Support $Type.Tpm), (Format-Support $ProviderSupport))
+    Show-Output "Key types" -ForegroundColor Cyan
+    Show-Output "  Provider: $Provider"
+    Show-Output ("  {0,-12} {1,-5} {2,-9} {3,-8} {4}" -f "Type", "TPM", "Provider", "Hash", "WPA3 192-bit")
+    $Failures = @()
+    $Wpa3Supported = @()
+    foreach ($Type in $KeyTypes) {
+        $Result = Test-ProviderKey -ProviderName $Provider -Algorithm $Type.Algorithm -Hash $Type.Hash -Length $Type.Length
+        if ($Result.Supported) {
+            if ($Type.Wpa3 -and $Type.Tpm) {
+                $Wpa3Supported += $Type.Name
+            }
+        } else {
+            $Failures += "  $($Type.Name): $($Result.Message)"
+        }
+        Show-Output ("  {0,-12} {1,-5} {2,-9} {3,-8} {4}" -f $Type.Name, (Format-Support $Type.Tpm), (Format-Support $Result.Supported), $Type.Hash, (Format-Support $Type.Wpa3))
+    }
+    if ($Failures.Count -gt 0) {
+        Show-Output ""
+        Show-Output "Errors of the provider" -ForegroundColor Cyan
+        $Failures | ForEach-Object { Show-Output $_ }
     }
     Show-Output ""
+    Show-Output "New-TPMSSHKey.ps1 can create the key types that both the TPM and the provider support."
     Show-Output "GitHub accepts ECDSA keys and RSA keys of at least 3072 bits."
+    Show-Output "WPA3-Enterprise 192-bit mode requires ECDSA P-384 or RSA of at least 3072 bits for the whole certificate chain."
+    if ($Wpa3Supported.Count -gt 0) {
+        Show-Output "WPA3 192-bit compatible key types supported by this TPM: $($Wpa3Supported -join ', ')" -ForegroundColor Green
+    } else {
+        Show-Output "This TPM does not support any key type compatible with WPA3 192-bit mode." -ForegroundColor Red
+    }
 } finally {
     [void][TPMTools.Tbs]::Tbsip_Context_Close($Context)
 }
