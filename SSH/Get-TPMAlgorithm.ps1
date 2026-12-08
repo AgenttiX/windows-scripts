@@ -397,14 +397,16 @@ try {
     $Wpa3Supported = @()
     foreach ($Type in $KeyTypes) {
         $Result = Test-ProviderKey -ProviderName $Provider -Algorithm $Type.Algorithm -Hash $Type.Hash -Length $Type.Length
+        $Color = @{}
         if ($Result.Supported) {
             if ($Type.Wpa3 -and $Type.Tpm) {
                 $Wpa3Supported += $Type.Name
+                $Color = @{ ForegroundColor = "Green" }
             }
         } else {
             $Failures += "  $($Type.Name): $($Result.Message)"
         }
-        Show-Output ("  {0,-12} {1,-5} {2,-9} {3,-8} {4}" -f $Type.Name, (Format-Support $Type.Tpm), (Format-Support $Result.Supported), $Type.Hash, (Format-Support $Type.Wpa3))
+        Show-Output ("  {0,-12} {1,-5} {2,-9} {3,-8} {4}" -f $Type.Name, (Format-Support $Type.Tpm), (Format-Support $Result.Supported), $Type.Hash, (Format-Support $Type.Wpa3)) @Color
     }
     if ($Failures.Count -gt 0) {
         Show-Output ""
