@@ -41,12 +41,13 @@ New-Junction -Path "${SSHDir}" -Target "${ConfigDir}"
 Show-Output "Creating junction to SSH config.d directory."
 New-Junction -Path "${ConfigDir}\config.d" -Target "${GitPath}\linux-scripts\ssh\config.d"
 
-# Older OpenSSH versions refuse the entire configuration if it contains this file.
-# See linux-scripts/ssh/openssh10.conf.
-# Without it, RemoteCommand breaks "ssh host command" and the SSH remoting of JetBrains IDEs.
-# On Windows, it must be visible only to the MSYS-based OpenSSH of Git for Windows,
+# Older OpenSSH versions refuse the entire configuration if it contains these files.
+# See linux-scripts/ssh/openssh10.conf and linux-scripts/ssh/openssh10-crypto.conf.
+# Without openssh10.conf, RemoteCommand breaks "ssh host command" and the SSH remoting of JetBrains IDEs.
+# openssh10-crypto.conf enables the post-quantum ML-KEM key exchange.
+# On Windows, they must be visible only to the MSYS-based OpenSSH of Git for Windows,
 # since Microsoft OpenSSH, e.g. 9.5 that is used by Claude Desktop, may be older than 10.0.
-# Therefore, it is linked as "openssh10:msys.conf", which the SSH config includes.
+# Therefore, they are linked as e.g. "openssh10:msys.conf", which the SSH config includes.
 # MSYS stores the ":" of file names as the private-use character U+F03A, and translates it back,
 # but for Windows programs such as Microsoft OpenSSH, "openssh10:msys.conf" refers to
 # an alternate data stream of the nonexistent file "openssh10", so they don't find it.
@@ -56,18 +57,21 @@ if ((Get-Item "${OpenSSH10LegacyPath}" -ErrorAction SilentlyContinue).LinkType -
     Show-Output "Removing the symlink openssh10.conf, since Microsoft OpenSSH older than 10.0 would refuse the configuration."
     Remove-Item "${OpenSSH10LegacyPath}"
 }
-$OpenSSH10ConfPath = "${ConfigDir}\openssh10$([char]0xF03A)msys.conf"
 $SSHCommand = "ssh"  # Resolved through the alias set by Profile/Profile.ps1, if any.
 $SSHVersion = (& $SSHCommand -V 2>&1 | Out-String)
-if (($SSHVersion -notmatch "for_Windows") -and ($SSHVersion -match "OpenSSH_(\d+)\.") -and ([int]$Matches[1] -ge 10)) {
-    Show-Output "Creating symlink to the configuration for OpenSSH 10.0 or newer for the OpenSSH of Git for Windows."
-    if (Test-Path -LiteralPath "${OpenSSH10ConfPath}") {
+$OpenSSH10Supported = ($SSHVersion -notmatch "for_Windows") -and ($SSHVersion -match "OpenSSH_(\d+)\.") -and ([int]$Matches[1] -ge 10)
+foreach ($OpenSSH10ConfName in @("openssh10", "openssh10-crypto")) {
+    $OpenSSH10ConfPath = "${ConfigDir}\${OpenSSH10ConfName}$([char]0xF03A)msys.conf"
+    if ($OpenSSH10Supported) {
+        Show-Output "Creating symlink to the configuration for OpenSSH 10.0 or newer for the OpenSSH of Git for Windows: ${OpenSSH10ConfName}.conf"
+        if (Test-Path -LiteralPath "${OpenSSH10ConfPath}") {
+            Remove-Item -LiteralPath "${OpenSSH10ConfPath}"
+        }
+        New-Item -ItemType "SymbolicLink" -Path "${OpenSSH10ConfPath}" -Target "${GitPath}\linux-scripts\ssh\${OpenSSH10ConfName}.conf"
+    } elseif ((Get-Item -LiteralPath "${OpenSSH10ConfPath}" -ErrorAction SilentlyContinue).LinkType -eq "SymbolicLink") {
+        Show-Output "Removing symlink to the configuration for OpenSSH 10.0 or newer, since the ssh in PATH is not a supported version: ${OpenSSH10ConfName}.conf"
         Remove-Item -LiteralPath "${OpenSSH10ConfPath}"
     }
-    New-Item -ItemType "SymbolicLink" -Path "${OpenSSH10ConfPath}" -Target "${GitPath}\linux-scripts\ssh\openssh10.conf"
-} elseif ((Get-Item -LiteralPath "${OpenSSH10ConfPath}" -ErrorAction SilentlyContinue).LinkType -eq "SymbolicLink") {
-    Show-Output "Removing symlink to the configuration for OpenSSH 10.0 or newer, since the ssh in PATH is not a supported version."
-    Remove-Item -LiteralPath "${OpenSSH10ConfPath}"
 }
 
 # Do not run this code. The ssh-agent of Git for Windows is started by Profile/Profile.ps1 instead.
