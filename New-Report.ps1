@@ -178,6 +178,13 @@ if (Test-CommandExists "gpresult") {
     Show-Output "The command `"gpresult`" was not found."
 }
 
+if (Test-CommandExists "klist") {
+    Show-Ouptut "Creating report of Kerberos tickets."
+    klist > "${Reports}\klist.txt"
+} else {
+    Show-Output "The command `"klist`" was not found."
+}
+
 if (Test-CommandExists "manage-bde") {
     manage-bde -status > "${Reports}\manage-bde.txt"
 } else {
