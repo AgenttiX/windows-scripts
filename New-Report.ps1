@@ -156,6 +156,11 @@ if (Test-CommandExists "choco") {
     Show-Output "The command `"choco`" was not found."
 }
 
+if (Test-CommandExists "dsregcmd") {
+    Show-Output "Creating report of Microsoft Entra ID device registration."
+    dsregcmd /status > "${Reports}\dsregcmd.txt"
+}
+
 if (Test-CommandExists "dxdiag") {
     Show-Output "Creating DirectX reports."
     dxdiag /x "${Reports}\dxdiag.xml"
@@ -164,24 +169,6 @@ if (Test-CommandExists "dxdiag") {
     dxdiag /t "${Reports}\dxdiag-whql.txt" /whql:on
 } else {
     Show-Output "The command `"dxdiag`" was not found."
-}
-
-if (Test-CommandExists "dsregcmd") {
-    Show-Output "Creating report of Microsoft Entra ID device registration."
-    dsregcmd /status > "${Reports}\dsregcmd.txt"
-}
-
-$NvidiaSmi = Get-Command "nvidia-smi" -ErrorAction SilentlyContinue
-if (-not $NvidiaSmi -and (Test-Path "${env:SystemRoot}\System32\nvidia-smi.exe")) {
-    $NvidiaSmi = "${env:SystemRoot}\System32\nvidia-smi.exe"
-}
-if ($NvidiaSmi) {
-    Show-Output "Creating report of the NVIDIA GPU."
-    & $NvidiaSmi -q > "${Reports}\nvidia_smi.txt"
-    # Power limit, throttle reasons and clocks in a compact form.
-    & $NvidiaSmi --query-gpu=name,driver_version,vbios_version,pci.bus_id,pcie.link.gen.current,pcie.link.gen.max,pcie.link.width.current,pcie.link.width.max,memory.total,pstate,temperature.gpu,power.draw.instant,power.limit,power.default_limit,power.min_limit,power.max_limit,clocks.gr,clocks.max.gr,clocks.mem,clocks_throttle_reasons.active,clocks_throttle_reasons.sw_power_cap,clocks_throttle_reasons.hw_power_brake_slowdown,clocks_throttle_reasons.hw_thermal_slowdown,clocks_throttle_reasons.sw_thermal_slowdown --format=csv > "${Reports}\nvidia_smi_summary.csv"
-} else {
-    Show-Output "The command `"nvidia-smi`" was not found."
 }
 
 if (Test-CommandExists "gpresult") {
@@ -211,6 +198,19 @@ if (Test-CommandExists "netsh") {
     }
 } else {
     Show-Output "The command `"netsh`" was not found."
+}
+
+$NvidiaSmi = Get-Command "nvidia-smi" -ErrorAction SilentlyContinue
+if (-not $NvidiaSmi -and (Test-Path "${env:SystemRoot}\System32\nvidia-smi.exe")) {
+    $NvidiaSmi = "${env:SystemRoot}\System32\nvidia-smi.exe"
+}
+if ($NvidiaSmi) {
+    Show-Output "Creating report of the NVIDIA GPU."
+    & $NvidiaSmi -q > "${Reports}\nvidia_smi.txt"
+    # Power limit, throttle reasons and clocks in a compact form.
+    & $NvidiaSmi --query-gpu=name,driver_version,vbios_version,pci.bus_id,pcie.link.gen.current,pcie.link.gen.max,pcie.link.width.current,pcie.link.width.max,memory.total,pstate,temperature.gpu,power.draw.instant,power.limit,power.default_limit,power.min_limit,power.max_limit,clocks.gr,clocks.max.gr,clocks.mem,clocks_throttle_reasons.active,clocks_throttle_reasons.sw_power_cap,clocks_throttle_reasons.hw_power_brake_slowdown,clocks_throttle_reasons.hw_thermal_slowdown,clocks_throttle_reasons.sw_thermal_slowdown --format=csv > "${Reports}\nvidia_smi_summary.csv"
+} else {
+    Show-Output "The command `"nvidia-smi`" was not found."
 }
 
 $OpenVPNLogs = "${UserDir}\OpenVPN\log"
