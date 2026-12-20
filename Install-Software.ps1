@@ -171,16 +171,13 @@ $ChocoProgramsPersonal = [ordered]@{
     "Epic Games Launcher" = "epicgameslauncher", "Game store";
     "Steam" = "steam", "Game store";
 }
-if (! $IsDomainJoined) {
-    Show-Output -ForegroundColor Cyan "You can safely ignore the `"key is not valid`" error below."
-    $ChocoPrograms = Sort-Object ($ChocoPrograms + $ChocoProgramsPersonal)
-}
 
 $WingetPrograms = [ordered]@{
     "actionlint" = "rhysd.actionlint", "GitHub Actions config linter";
     "Azure Artifact Signing Client Tools" = "Microsoft.Azure.ArtifactSigningClientTools", "For signing executables for Authenticode";
     "Azure CLI" = "Microsoft.AzureCLI", "Command-line interface for Microsoft Azure";
     "delta" = "dandavison.delta", "Syntax highlighting for git, diff, grep etc.";
+    "GitHub CLI" = "GitHub.cli", "Command-line GitHub client. Used by Claude Code.";
     "NVIDIA CUDA" = "Nvidia.CUDA", "NVIDIA GPU computing libraries";
     "OpenCode Desktop" = "Anomaly.OpenCode.Desktop", "Open source AI harness / coding agent";
     # "Open WebUI Desktop" = "OpenWebUI.OpenWebUI", "Open source AI platform client";
@@ -192,6 +189,10 @@ $WingetPrograms = [ordered]@{
     "ShellCheck" = "koalaman.shellcheck", "Bash linter";
     "uv" = "astral-sh.uv", "Fast Python package and project manager (Highly recommended over Python+pip+virtualenv)";
 }
+$WingetProgramsPersonal = [ordered]@{
+    "Google Antigravity App" = "Google.Antigravity", "Google AI desktop client";
+}
+
 $WindowsCapabilities = [ordered]@{
     "OpenSSH client" = "OpenSSH.Client~~~~0.0.1.0", "NOTE! This is an old version that does not support FIDO2. Install SSH from the other programs menu instead. Use this version only for Claude Desktop, which doesn't support the SSH that comes with Git for Windows";
     "RSAT AD LDS (Active Directory management tools)" = "Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0", "Active Directory management tools";
@@ -211,6 +212,12 @@ $WindowsCapabilities = [ordered]@{
 $WindowsFeatures = [ordered]@{
     "Hyper-V (NOTE!)" = "Microsoft-Hyper-V-All", "Virtualization platform. NOTE! Cannot be installed on the same computer as VirtualBox. Hardware virtualization should be enabled in BIOS/UEFI before installing.";
     "Hyper-V management tools" = "Microsoft-Hyper-V-Tools-All", "Tools for managing Hyper-V servers, both local and remote";
+}
+
+if (! $IsDomainJoined) {
+    Show-Output -ForegroundColor Cyan "You can safely ignore the `"key is not valid`" error below."
+    $ChocoPrograms = Sort-Object ($ChocoPrograms + $ChocoProgramsPersonal)
+    $WingetPrograms = Sort-Object ($WingetPrograms + $WingetProgramsPersonal)
 }
 
 # Installer functions
@@ -1148,14 +1155,14 @@ $WingetProgramsView = New-Table `
     -Parent $Layout `
     -Title "Centrally updated programs (Winget)" `
     -Data $WingetPrograms;
-$WingetProgramsView.Height = 75;
+$WingetProgramsView.Height = 150;
 
 $WindowsCapabilitiesView = New-Table `
     -Form $Form `
     -Parent $Layout `
     -Title "Windows capabilities" `
     -Data $WindowsCapabilities;
-$WindowsCapabilitiesView.Height = 150;
+$WindowsCapabilitiesView.Height = 95;
 
 $WindowsFeaturesView = New-Table `
     -Form $Form `
@@ -1261,7 +1268,7 @@ if ($IsDomainJoined) {
 function Resize-Layout {
     $Layout.Width = $Form.Width - 10;
     $Layout.Height = $Form.Height - 10;
-    $ChocoProgramsView.Height = $Form.Height - 685;
+    $ChocoProgramsView.Height = $Form.Height - 710;
 }
 $Form.Add_Resize(${function:Resize-Layout});
 Resize-Layout;
