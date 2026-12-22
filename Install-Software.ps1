@@ -179,6 +179,10 @@ $WingetPrograms = [ordered]@{
     "delta" = "dandavison.delta", "Syntax highlighting for git, diff, grep etc.";
     "GitHub CLI" = "GitHub.cli", "Command-line GitHub client. Used by Claude Code.";
     "NVIDIA CUDA" = "Nvidia.CUDA", "NVIDIA GPU computing libraries";
+    # NVM installation has to be started without admin privileges,
+    # as otherwise it installs itself for the Administrator account only.
+    # https://docs.nvm-windows.com/install/installers#warnings
+    # "NVM" = "nvm-windows", "Node.js Version Manager";
     "OpenCode Desktop" = "Anomaly.OpenCode.Desktop", "Open source AI harness / coding agent";
     # "Open WebUI Desktop" = "OpenWebUI.OpenWebUI", "Open source AI platform client";
     "PowerShell" = "Microsoft.PowerShell", "The new cross-platform PowerShell (>= 7)";
