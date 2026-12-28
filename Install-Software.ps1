@@ -178,6 +178,7 @@ $WingetPrograms = [ordered]@{
     "Azure CLI" = "Microsoft.AzureCLI", "Command-line interface for Microsoft Azure";
     "delta" = "dandavison.delta", "Syntax highlighting for git, diff, grep etc.";
     "GitHub CLI" = "GitHub.cli", "Command-line GitHub client. Used by Claude Code.";
+    "LM Studio" = "ElementLabs.LMStudio", "Chat GUI for local LLMs (incl. llama.cpp backend)";
     "NVIDIA CUDA" = "Nvidia.CUDA", "NVIDIA GPU computing libraries";
     # NVM installation has to be started without admin privileges,
     # as otherwise it installs itself for the Administrator account only.
