@@ -80,6 +80,9 @@ $ChocoPrograms = [ordered]@{
     "DisplayCal" = "displaycal", "Display calibration utility";
     "Docker Desktop (NOTE!)" = "docker-desktop", "Container platform. NOTE! Windows Subsystem for Linux 2 (WSL 2) has to be installed before installing this";
     "eDrawings Viewer" = "edrawings-viewer", "2D & 3D CAD viewer";
+    # Using public key authentication in FileZilla requires the use of PuTTY SSH agent.
+    # https://wiki.filezilla-project.org/Howto
+    "FileZilla" = "filezilla", "SFTP (& FTP) client";
     "Firefox" = "firefox", "Web browser";
     "GIMP" = "gimp", "Image editor";
     # "Git" = "git", "Version control";
@@ -177,6 +180,10 @@ $WingetPrograms = [ordered]@{
     "Azure Artifact Signing Client Tools" = "Microsoft.Azure.ArtifactSigningClientTools", "For signing executables for Authenticode";
     "Azure CLI" = "Microsoft.AzureCLI", "Command-line interface for Microsoft Azure";
     "delta" = "dandavison.delta", "Syntax highlighting for git, diff, grep etc.";
+    # FileZilla is not available on WinGet.
+    # https://github.com/microsoft/winget-pkgs/issues/78578
+    # https://github.com/microsoft/winget-pkgs/issues/131827
+    # https://forum.filezilla-project.org/viewtopic.php?t=55635
     "GitHub CLI" = "GitHub.cli", "Command-line GitHub client. Used by Claude Code.";
     "LM Studio" = "ElementLabs.LMStudio", "Chat GUI for local LLMs (incl. llama.cpp backend)";
     "NVIDIA CUDA" = "Nvidia.CUDA", "NVIDIA GPU computing libraries";
@@ -192,6 +199,11 @@ $WingetPrograms = [ordered]@{
     # https://github.com/microsoft/PowerToys#via-winget-preview
     # "PowerToys" = "Microsoft.PowerToys", "Microsoft utilities";
     "ShellCheck" = "koalaman.shellcheck", "Bash linter";
+    # SiriKali requires SSHFS-Win for SSHFS mounts.
+    # "SiriKali" = "FrancisBanyikwa.SiriKali", "GUI for SSHFS & encrypted filesystems";
+    # SSHFS-Win 2021 (3.5.20357) comes with obsolete OpenSSH 8.4p1,
+    # and doesn't include a shell, which is required for parsing `Match exec` blocks in SSH config.
+    # "SSHFS-Win" = "SSHFS-Win.SSHFS-Win", "SSHFS (SSH filesystem mount) for Windows";
     "uv" = "astral-sh.uv", "Fast Python package and project manager (Highly recommended over Python+pip+virtualenv)";
 }
 $WingetProgramsPersonal = [ordered]@{
