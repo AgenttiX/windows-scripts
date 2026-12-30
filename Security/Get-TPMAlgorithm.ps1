@@ -12,7 +12,7 @@
     Therefore, the script also tests which key types the provider supports, by creating temporary keys
     that are not saved, and by signing and verifying a test hash with them.
     Nothing is stored in the TPM or in the certificate stores.
-    The key types that New-TPMSSHKey.ps1 can create are the ones supported by both.
+    The key types that SSH/New-TPMSSHKey.ps1 can create are the ones supported by both.
 
     The key types are also marked with their compatibility with WPA3-Enterprise 192-bit mode,
     which requires ECDSA P-384 or RSA with at least 3072 bits for the whole certificate chain.
@@ -36,7 +36,6 @@ param(
 
 Set-StrictMode -Version 3.0
 . "${PSScriptRoot}\..\Utils.ps1"
-. "${PSScriptRoot}\SmartCardUtils.ps1"
 
 if (-not ("TPMTools.Tbs" -as [type])) {
     Add-Type -Namespace "TPMTools" -Name "Tbs" -MemberDefinition @"

@@ -31,7 +31,7 @@
     Algorithm of the key: ECDSA_P384 (the default), ECDSA_P256, ECDSA_P521 or RSA.
     The supported algorithms depend on the TPM. P-521 is not supported by many TPMs, and RSA keys
     longer than 2048 bits are not supported by the Windows provider.
-    Get-TPMAlgorithm.ps1 shows which ones the TPM and the provider support.
+    Security/Get-TPMAlgorithm.ps1 shows which ones the TPM and the provider support.
 .PARAMETER KeyLength
     Length of the key in bits when the algorithm is RSA. The default is 2048.
     The Windows provider supports only 1024 and 2048 bits, and 2048 bits is not accepted by GitHub.
@@ -180,7 +180,7 @@ try {
     $Key.Dispose()
 } catch {
     Show-Output "Creating the key failed: $($_.Exception.Message)" -ForegroundColor Red
-    Show-Output "The TPM or the Windows provider may not support this algorithm. Get-TPMAlgorithm.ps1 shows the supported ones. Try another -KeyAlgorithm."
+    Show-Output "The TPM or the Windows provider may not support this algorithm. Security/Get-TPMAlgorithm.ps1 shows the supported ones. Try another -KeyAlgorithm."
     exit 1
 }
 

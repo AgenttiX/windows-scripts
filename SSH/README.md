@@ -198,7 +198,7 @@ Which types work depends on the TPM and on the Windows provider, which supports 
 for example, the TPM tested accepts RSA 3072 but the provider does not, and neither supports P-521.
 List the supported algorithms and key types of your TPM with:
 ```
-.\Get-TPMAlgorithm.ps1
+..\Security\Get-TPMAlgorithm.ps1
 ```
 It queries the TPM with read-only commands, and tests the key types by creating temporary keys that are not saved
 and signing with them. It also shows the manufacturer and vendor ID of the TPM,
